@@ -30,8 +30,9 @@ lemoGamePad-server.exe --list-ip           # print this PC's LAN IPs and exit
 On Linux use `./rust/target/release/lemoGamePad-server` with the same options
 (or the built `dist/lemoGamePad-server`).
 
-**Desktop panel.** `lemoGamePad-app.exe`, `dist/lemoGamePad-app` and `pc/gui.sh`
-start the same server with a GUI. The panel accepts the common flags above
+**Desktop panel.** `lemoGamePad-app.exe` and `dist/lemoGamePad-app` start the
+same server with a GUI; `pc/gui.sh` is the source-checkout helper. The panel
+accepts the common flags above
 (`--port`, `--pad`, `--max-phones`, `--no-rumble`, `--no-video`, `--no-web`,
 `--web-port`, `--web-key`, `--web-key-file`, `--web-mdns-name`, `--no-mdns`,
 `--no-install-deps`) as starting values, plus:
@@ -73,7 +74,8 @@ and QR use that name instead of the current DHCP address, so a saved Home Screen
 icon keeps working when the PC gets a new LAN IP. Change it with
 `--web-mdns-name NAME`, or disable it with `--no-mdns` to keep IP-only links. If
 port 5353 cannot be shared, the receiver warns and falls back to the IP link;
-the GUI and status output then show the fallback too.
+the GUI and status output then show the fallback too. `--no-web` disables this
+mDNS advertisement as well, and an empty web mDNS name falls back to the LAN IP.
 
 **Wi-Fi setup QR.** `--wifi-qr` adds one scannable QR for the active network so
 the phone joins the same Wi-Fi before opening a pad link. The desktop panels

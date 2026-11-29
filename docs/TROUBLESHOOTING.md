@@ -38,7 +38,7 @@
 | Screen preview is black or says capture is unavailable on Linux | Install `grim`, `spectacle` or `gnome-screenshot` for Wayland (see Linux notes), install `import`/`scrot` for X11, or log in with an X11 session. |
 | Game doesn't see a controller | It probably wants XInput; the virtual pad *is* XInput. For DirectInput-only games, use Steam Input. A Bluetooth HID pad is DirectInput only, so use the Wi-Fi/USB server link for XInput games. |
 | Device Manager lists greyed "Xbox 360 Controller for Windows" | Ghosts from a server that was killed instead of closed. Run `pc\clean_pads.ps1` as Administrator. |
-| Rumble not working | Check **Vibration from games** in the Android controls card. Some games only rumble on the pad they detect at launch — connect before starting the game. Run `python pc\test_rumble.py` (server closed) to prove the PC side works. |
+| Rumble not working | Check **Vibration from games** in the Android controls card. Some games only rumble on the pad they detect at launch — connect before starting the game. For source contributors, `python pc\test_rumble.py` (server closed) proves the PC side works. |
 | Windows asks to reboot after ViGEmBus | Reboot, then start the server again. The driver is registered either way. |
 | Rebuilt APK won't install over the release APK | Different signing keys. Uninstall the old app first, or sign with the same key. |
 

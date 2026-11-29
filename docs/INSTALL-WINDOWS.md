@@ -15,6 +15,7 @@ and download:
 | `SHA256SUMS.txt` | ~1 KB | Checksums for the release files. |
 
 The binaries are attached to the release, not stored in the git history.
+Both EXEs are native Rust programs; **Python is not required on the PC**.
 `release/` is a local build folder and is ignored by git.
 Most `pc\...` scripts mentioned below (firewall repair, ghost-pad cleanup, tests)
 ship with the **source repository**, not with the release binaries.
@@ -24,8 +25,8 @@ Linux and Android have their own guides:
 
 > **Windows SmartScreen:** the EXE is not code-signed (a certificate costs money),
 > so Windows may show *"Windows protected your PC"*. Click **More info → Run
-> anyway**. The receiver never downloads or installs anything; it only listens
-> on your LAN.
+> anyway**. Nothing downloads automatically; dependency changes happen only
+> after you confirm **Settings → Install dependencies** and approve UAC.
 
 ---
 
@@ -50,7 +51,12 @@ Linux and Android have their own guides:
    no download. Nothing is installed without that confirmation and approval.
 3. Double-click `lemoGamePad-app.exe` for the desktop panel, or
    `lemoGamePad-server.exe` for the console banner and QR. The panel supervises
-   the native receiver and starts it automatically.
+   the native receiver and starts it automatically. Use `--manual-start` to open
+   the panel first without starting the server.
+
+The panel checks GitHub in the background and shows a dismissible **Update
+available** banner with **View release**; it never downloads anything. Add
+`--no-update-check` if you want to skip that check.
 
 The console shows something like:
 

@@ -29,7 +29,7 @@ and use that link while the PC is on.
 
 ## Open it
 
-1. Start `lemoGamePad-server` (`vpad_server.py` when running from source).
+1. Start `lemoGamePad-server`, or `lemoGamePad-app` if you use the desktop panel.
 2. Look for the **Web pad** line in the console:
    ```
    Web pad      : http://192.168.1.20:9878/?k=AbCdEf12
@@ -117,7 +117,7 @@ follows LAN IP changes.
 
 A phone must join the PC's Wi-Fi before either pad QR can work. The console
 receiver accepts `--wifi-qr` to print one extra QR for the active network; the
-Rust and Python desktop panels offer **Wi-Fi setup** / **Save Wi-Fi QR** in the
+The native Rust desktop panel offers **Wi-Fi setup** / **Save Wi-Fi QR** in the
 Pairing tab. Detection reads the current SSID and saved password with `nmcli`
 on Linux or `netsh wlan` on Windows, without changing connections or prompting.
 Reading a saved PSK can require local admin/polkit approval; if it is not

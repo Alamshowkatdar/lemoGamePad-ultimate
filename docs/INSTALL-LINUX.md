@@ -22,15 +22,16 @@ app for the application-menu launcher and falls back to the console receiver
 when the app is not present.
 
 The installer notices the prebuilt binaries. Both `lemoGamePad-server` and
-`lemoGamePad-app` are native Rust binaries. The installer sets up `uinput`,
-installs the X11 libraries needed by the panel and a Wayland screen-capture
-helper when needed, opens the firewall ports if `ufw`/`firewalld` is active, and
-adds the application-menu launcher.
+`lemoGamePad-app` are native Rust binaries, so no Python is needed to play. It
+sets up `uinput`, installs the X11 libraries needed by the panel and a Wayland
+screen-capture helper when needed, opens the firewall ports if `ufw`/`firewalld`
+is active, and adds the application-menu launcher. In a source checkout it also
+creates `pc/.venv` for optional reference/test scripts; that is for contributors,
+not for playing.
 
-The release also attaches `install-linux.sh`: keep it in the same folder as the
-binaries and run it once. When it finds a source checkout it also creates
-`pc/.venv` and installs the Python requirements used by the reference/test
-scripts.
+The panel checks GitHub in the background and shows a dismissible **Update
+available** banner with **View release**; it never downloads anything. Add
+`--no-update-check` to skip that check.
 
 ## From source
 
@@ -47,14 +48,14 @@ sudo sh pc/linux/install-linux.sh
 # log out and back in only if the script says the input group is not active yet
 ```
 
-It installs the distribution packages (Python 3 with venv/pip for the source
-tools, X11 libraries for the panel, a Wayland capture helper and Rust build tools
-when Cargo is missing), loads the
-`uinput` module, installs the udev rule, adds your user to the `input` group,
-creates `pc/.venv`, pip-installs `pc/requirements.txt`, opens UDP 9876 / TCP 9877 / TCP 9878 when `ufw` or
-`firewalld` is active, and adds a **lemoGamePad ultimate** entry to the
-application menu. It is safe to rerun, and `pc/linux/install-uinput.sh` still
-works as an alias for older instructions.
+It installs the distribution packages (X11 libraries for the panel, a Wayland
+capture helper and Rust build tools when Cargo is missing), loads the `uinput`
+module, installs the udev rule, adds your user to the `input` group, opens UDP
+`9876`, TCP `9877` and TCP `9878` when `ufw` or `firewalld` is active, and adds a
+**lemoGamePad ultimate** entry to the application menu. In a source checkout it
+also creates `pc/.venv` for optional Python test scripts; release installs skip
+that step. It is safe to rerun, and `pc/linux/install-uinput.sh` still works as
+an alias for older instructions.
 
 Then start the desktop panel or the console receiver:
 

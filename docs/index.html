@@ -78,7 +78,7 @@
             "name": "Does Windows SmartScreen block the EXE?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Choose More info → Run anyway. The binary is not code-signed. ViGEmBus is installed manually; the desktop panel only asks for UAC when you choose Install dependencies for the firewall helper."
+              "text": "Choose More info → Run anyway. The binary is not code-signed. UAC appears only after you confirm Settings → Install dependencies in the desktop panel; that opens the firewall ports and installs the bundled ViGEmBus driver. Nothing installs by itself."
             }
           },
           {
@@ -111,6 +111,14 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Use 5 GHz Wi-Fi or USB tethering, keep the phone near the PC and disable battery optimisation for the app. Try Input rate → TURBO only if the game samples at its own clock; otherwise STANDARD saves battery."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Do I need Python on the PC?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. The released Windows and Linux server apps are native Rust executables. The Python files in the repository are optional references and tests for contributors."
             }
           }
         ]
@@ -213,14 +221,14 @@
           <div class="card-icon" aria-hidden="true">▤</div>
           <p class="tag">Windows PC</p>
           <h3>Receiver server</h3>
-          <p>A single <code>.exe</code> that installs its driver and firewall rules, then creates Xbox 360 or DualShock 4 pads.</p>
+          <p>Two native Rust EXEs: a desktop panel that starts the server for you, or a console receiver. Both create Xbox 360 or DualShock 4 pads once you approve setup.</p>
           <ul>
             <li>Windows 10 / 11</li>
-            <li><code>lemoGamePad-server.exe</code></li>
+            <li><code>lemoGamePad-app.exe</code> / <code>lemoGamePad-server.exe</code></li>
             <li>Up to eight phones</li>
           </ul>
           <div class="card-actions">
-            <a class="btn small primary" href="https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest">Get the EXE</a>
+            <a class="btn small primary" href="https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest">Get the EXEs</a>
             <a class="text-link" href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-WINDOWS.html">Windows guide</a>
           </div>
         </article>
@@ -229,7 +237,7 @@
           <div class="card-icon" aria-hidden="true">⌘</div>
           <p class="tag">Linux PC</p>
           <h3>Receiver server</h3>
-          <p>A prebuilt binary plus installer, or run the Python source. Creates evdev pads through <code>/dev/uinput</code>.</p>
+          <p>A native Rust binary plus a one-time installer — no Python needed. Creates evdev pads through <code>/dev/uinput</code>.</p>
           <ul>
             <li>Arch, Debian/Ubuntu, Fedora, openSUSE, Void, Alpine</li>
             <li><code>lemoGamePad-server</code> + <code>install-linux.sh</code></li>
@@ -245,7 +253,7 @@
           <div class="card-icon" aria-hidden="true">◈</div>
           <p class="tag">No download</p>
           <h3>Browser pad</h3>
-          <p>Start the PC server and open the local <code>Web pad</code> URL it prints. Works in Safari on iPhone too &mdash; add it to the Home Screen for a full-screen pad while the PC is on. Share a layout as text or a <code>#layout=</code> link. No CDN, font, analytics service or cloud relay.</p>
+          <p>Start the PC server and open the printed plain-HTTP <code>Web pad</code> URL on the same Wi-Fi. Works in Safari on iPhone too &mdash; add it to the Home Screen for a full-screen pad while the PC is on. Share a layout as text or a <code>#layout=</code> link. No CDN, font, analytics service or cloud relay.</p>
           <div class="card-actions">
             <a class="btn small ghost" href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/WEB.html">Open the guide</a>
           </div>
@@ -269,7 +277,7 @@
         <li>
           <span class="step-num">01</span>
           <h3>Start the PC server</h3>
-          <p>Double-click the Windows EXE, or run <code>./lemoGamePad-server</code> on Linux. Leave the console window open while you play.</p>
+          <p>Double-click <code>lemoGamePad-app.exe</code> on Windows or run <code>./lemoGamePad-app</code> on Linux; the panel starts the server for you. For the console banner, use <code>lemoGamePad-server.exe</code> / <code>./lemoGamePad-server</code> instead.</p>
         </li>
         <li>
           <span class="step-num">02</span>
@@ -305,12 +313,12 @@
           <summary><span class="guide-icon" aria-hidden="true">▤</span><span><strong>Windows</strong><small>Install the receiver on Windows 10 / 11</small></span><span class="chevron" aria-hidden="true">⌄</span></summary>
           <div class="guide-body">
             <ol>
-              <li>Download <code>lemoGamePad-server.exe</code> from the <a href="https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest">latest release</a>. Keep <code>SHA256SUMS.txt</code> beside it.</li>
-              <li>Verify the checksum in PowerShell: <code>certutil -hashfile .\lemoGamePad-server.exe SHA256</code>.</li>
-              <li>Put the EXE in a folder such as <code>C:\lemoGamePad\</code> and double-click it.</li>
-              <li>In the desktop panel choose <strong>Settings → Install dependencies</strong>, confirm, and approve the UAC prompt to open UDP <code>9876</code>, TCP <code>9877</code> and TCP <code>9878</code>. Install ViGEmBus 1.22.0 from the page the panel opens.</li>
+              <li>Download <code>lemoGamePad-app.exe</code> for the desktop panel or <code>lemoGamePad-server.exe</code> for the console from the <a href="https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest">latest release</a>. Keep <code>SHA256SUMS.txt</code> beside it.</li>
+              <li>Verify the file you downloaded in PowerShell, for example: <code>certutil -hashfile .\lemoGamePad-app.exe SHA256</code>.</li>
+              <li>Put the EXE in a folder such as <code>C:\lemoGamePad\</code> and double-click it. The panel starts the server automatically; the console shows the banner directly.</li>
+              <li>In the panel choose <strong>Settings → Install dependencies</strong>, confirm, and approve the UAC prompt to open UDP <code>9876</code>, TCP <code>9877</code> and TCP <code>9878</code> and install the bundled ViGEmBus 1.22.0 driver. For the console, run <code>allow_firewall.ps1</code> as Administrator instead.</li>
               <li>If SmartScreen appears, choose <strong>More info → Run anyway</strong>. The EXE is not code-signed.</li>
-              <li>Leave the console open. Scan its QR code in the Android app, or type the shown <code>PC IP</code>.</li>
+              <li>Read the banner, then scan its QR code in the Android app or type the shown <code>PC IP</code>. Close the window to release the pads.</li>
             </ol>
             <p class="tip"><strong>Prefer to install things yourself?</strong> Run <code>lemoGamePad-server.exe --no-install-deps</code>, install <a href="https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0">ViGEmBus 1.22.0</a>, and run <code>pc\allow_firewall.ps1</code> as Administrator from the source repo.</p>
             <a class="text-link" href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-WINDOWS.html">Read the full Windows guide →</a>
@@ -318,12 +326,12 @@
         </details>
 
         <details>
-          <summary><span class="guide-icon" aria-hidden="true">⌘</span><span><strong>Linux</strong><small>Binary installer or Python source</small></span><span class="chevron" aria-hidden="true">⌄</span></summary>
+          <summary><span class="guide-icon" aria-hidden="true">⌘</span><span><strong>Linux</strong><small>Native binary installer</small></span><span class="chevron" aria-hidden="true">⌄</span></summary>
           <div class="guide-body">
             <ol>
-              <li>Download <code>lemoGamePad-server</code> and <code>install-linux.sh</code> from the <a href="https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest">latest release</a> into the same folder.</li>
-              <li>Run <code>sudo sh install-linux.sh</code>, then <code>./lemoGamePad-server</code>.</li>
-              <li>Using source instead? Clone the repo and run <code>sudo sh pc/linux/install-linux.sh</code>, then <code>pc/linux/run.sh</code>.</li>
+              <li>Download <code>lemoGamePad-app</code>, <code>lemoGamePad-server</code> and <code>install-linux.sh</code> from the <a href="https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest">latest release</a> into the same folder.</li>
+              <li>Run <code>sudo sh install-linux.sh</code>, then <code>./lemoGamePad-app</code> for the panel or <code>./lemoGamePad-server</code> for the console.</li>
+              <li>Building from source? Run <code>./pc/build_linux.sh</code>, then start <code>dist/lemoGamePad-server</code>. Python is only used by the optional test scripts.</li>
               <li>The installer loads <code>uinput</code>, adds your user to <code>input</code>, opens the three ports and installs a capture helper for Wayland when needed. Log out and back in only if it says the group is not active.</li>
               <li>Confirm the banner shows <code>uinput : OK</code>, then pair the phone with the QR code or IP.</li>
             </ol>
@@ -354,7 +362,7 @@
             <ol>
               <li>Start the PC server on the PC that should receive input.</li>
               <li>Copy the full <code>Web pad</code> URL from the console, including <code>?k=...</code>, or scan the browser QR code.</li>
-              <li>Open it on a device on the same Wi-Fi. The page is served by the PC itself and works offline.</li>
+              <li>Open it on a device on the same Wi-Fi. The page is served by the PC itself and works while the PC is on; this plain build has no offline mode.</li>
               <li>If the phone is not on that network yet, scan the separate <strong>Wi-Fi setup QR</strong> first and approve the join prompt; it contains the Wi-Fi password, so keep the saved image private. Then scan the pad QR.</li>
               <li>Touch the pad or press a key to activate the controller. The status pill opens keyboard map, themes, player slot, layouts and screen preview.</li>
             </ol>
@@ -377,6 +385,7 @@
         <article class="card"><h3>Eight players</h3><p>P1–P4 are XInput on Windows; P5–P8 use DirectInput/Raw Input for games and emulators that support them.</p></article>
         <article class="card"><h3>Screen preview</h3><p>The app and browser pad can show the PC screen through TCP <code>9877</code>, with adaptive quality off by default.</p></article>
         <article class="card"><h3>Layout editor</h3><p>Move controls, save named arrangements, use the touchpad as a mouse, enable gyro aim and tune sensitivity. On Android, <strong>EDIT LAYOUT</strong> toggles edit mode: <strong>ADD</strong>/<strong>DUP</strong>/<strong>FUNC</strong> create assignable macro buttons and <strong>SHAPE</strong> changes outlines; both survive saved layouts and Android QR sharing.</p></article>
+        <article class="card"><h3>Safe updates</h3><p>The desktop panel checks GitHub in the background and shows a dismissible banner with <strong>View release</strong>. Android checks on every start and offers <strong>Download</strong> or <strong>Later</strong>. Neither downloads or installs by itself.</p></article>
         <article class="card"><h3>Open source</h3><p>MIT licensed. Read the protocol, build from source, or open an issue when something breaks.</p></article>
       </div>
     </section>
@@ -394,7 +403,7 @@
         </details>
         <details>
           <summary>Does Windows SmartScreen block the EXE?</summary>
-          <p>Choose <strong>More info → Run anyway</strong>. The binary is not code-signed. ViGEmBus is installed manually; UAC appears only if you click <strong>Install dependencies</strong> in the desktop panel.</p>
+          <p>Choose <strong>More info → Run anyway</strong>. The binary is not code-signed. UAC appears only after you confirm <strong>Settings → Install dependencies</strong>, which opens the firewall ports and installs the bundled ViGEmBus driver. Nothing installs by itself.</p>
         </details>
         <details>
           <summary>The game shows only four controllers</summary>
@@ -407,6 +416,10 @@
         <details>
           <summary>Bluetooth is paired but no controller appears — what now?</summary>
           <p>Bluetooth is HID-only. On the host, add the “Lemo GamePad” device; in the app, tap <strong>MAKE DISCOVERABLE</strong> and then <strong>SELECT HOST</strong>. Keep the app open.</p>
+        </details>
+        <details>
+          <summary>Do I need Python on the PC?</summary>
+          <p>No. The released Windows and Linux server apps are native Rust executables. Python files in the repository are optional references and tests for contributors; players do not install Python.</p>
         </details>
         <details>
           <summary>Input feels laggy</summary>
@@ -424,8 +437,8 @@
       </div>
       <div class="cards feature-grid">
         <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/ANDROID.html">Android app guide</a></h3><p>Install the APK, pair with the PC over Wi-Fi or USB, and set up Bluetooth HID.</p></article>
-        <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-WINDOWS.html">Windows install guide</a></h3><p>Run the receiver EXE, install ViGEmBus, allow the firewall and scan the QR code.</p></article>
-        <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-LINUX.html">Linux install guide</a></h3><p>Use the prebuilt binary or Python source, load uinput and connect up to eight pads.</p></article>
+        <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-WINDOWS.html">Windows install guide</a></h3><p>Run the native panel or console receiver, approve dependency setup and scan the QR code.</p></article>
+        <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-LINUX.html">Linux install guide</a></h3><p>Use the native Rust binary or build from source, load uinput and connect up to eight pads.</p></article>
         <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/WEB.html">Browser pad guide</a></h3><p>Play without the Android app on a phone, iPhone or laptop using the local web pad.</p></article>
         <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/TROUBLESHOOTING.html">Troubleshooting</a></h3><p>Fix connection, controller, Bluetooth, SmartScreen and latency problems.</p></article>
         <article class="card"><h3><a href="https://alamshowkatdar.github.io/lemoGamePad-ultimate/COMMAND-LINE.html">Command-line options</a></h3><p>Every server flag for ports, player slots, transports, screen stream and backends.</p></article>
