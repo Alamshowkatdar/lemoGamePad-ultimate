@@ -3,6 +3,7 @@
 
 use crate::cli::Config;
 use crate::log;
+use crate::mdns::Mdns;
 use crate::pad::{backend_status, create_pad, RumbleEvent, VirtualPad};
 use crate::proto::{
     offer, pong, qr_payload, rumble, seq_newer, slot_ask, slot_result, InputState, Header,
@@ -10,6 +11,7 @@ use crate::proto::{
     SLOT_ACCEPTED, SLOT_CANCELLED, SLOT_DECLINED, SLOT_TIMEOUT, SLOT_UNAVAILABLE,
 };
 use crate::qr;
+use crate::tls_stream::TlsConfig;
 use crate::util::{
     json_string, local_ips, now, pack_addresses, random_u32, safe_ip, status_file_path,
     uri_escape,
@@ -113,8 +115,13 @@ pub struct Server {
     slot_kinds: Vec<String>,
     release_after: f64,
     qr_enabled: bool,
+    wifi_qr: bool,
     web_port: u16,
+    web_plain_port: u16,
     web_key: String,
+    web_mdns: String,
+    web_tls: Option<TlsConfig>,
+    web_android_tls: Option<TlsConfig>,
     web_enabled: bool,
     rumble_enabled: AtomicBool,
     running: AtomicBool,
@@ -126,6 +133,7 @@ pub struct Server {
     rumble_tx: Sender<RumbleEvent>,
     rumble_rx: Mutex<Receiver<RumbleEvent>>,
     web: Mutex<Option<WebServer<Server>>>,
+    mdns: Mutex<Option<Mdns>>,
     video: Mutex<Option<VideoServer>>,
     ip_cache: Mutex<(Vec<[u8; 4]>, f64)>,
     status_thread: Mutex<Option<JoinHandle<()>>>,
@@ -179,6 +187,24 @@ impl Server {
             last_housekeeping: 0.0,
             full_logged_at: 0.0,
         };
+        let mdns = if !config.web || config.web_mdns_name.is_empty() {
+            None
+        } else {
+            match Mdns::start(&config.web_mdns_name, config.web_port) {
+                Ok(responder) => Some(responder),
+                Err(error) => {
+                    log::line(format!(
+                        "[web] mDNS name unavailable ({error}); using the LAN IP link"
+                    ));
+                    None
+                }
+            }
+        };
+        let web_mdns = if mdns.is_some() {
+            config.web_mdns_name.clone()
+        } else {
+            String::new()
+        };
         let server = Self {
             port: config.port,
             hostname: crate::util::hostname(),
@@ -187,8 +213,24 @@ impl Server {
             slot_kinds,
             release_after: 1.5,
             qr_enabled: config.qr,
+            wifi_qr: config.wifi_qr,
             web_port: config.web_port,
+            web_plain_port: config.web_plain_port,
             web_key: config.web_key.clone(),
+            web_mdns,
+            web_tls: if config.web_tls_cert.is_empty() {
+                None
+            } else {
+                Some(TlsConfig::load(&config.web_tls_cert, &config.web_tls_key)?)
+            },
+            web_android_tls: if config.web_android_tls_cert.is_empty() {
+                None
+            } else {
+                Some(TlsConfig::load(
+                    &config.web_android_tls_cert,
+                    &config.web_android_tls_key,
+                )?)
+            },
             web_enabled: config.web,
             rumble_enabled: AtomicBool::new(config.rumble),
             running: AtomicBool::new(true),
@@ -198,6 +240,7 @@ impl Server {
             rumble_tx,
             rumble_rx: Mutex::new(rumble_rx),
             web: Mutex::new(None),
+            mdns: Mutex::new(mdns),
             video: Mutex::new(if config.video {
                 Some(VideoServer::new(
                     config.video_port,
@@ -224,7 +267,18 @@ impl Server {
         if !self.web_enabled {
             return;
         }
-        let web = WebServer::new(self.web_port, self.web_key.clone(), self.clone());
+        let web = WebServer::new_with_tls(
+            self.web_port,
+            self.web_key.clone(),
+            self.clone(),
+            self.web_tls.clone(),
+        )
+        .with_plain_port(if self.web_plain_port == 0 {
+            None
+        } else {
+            Some(self.web_plain_port)
+        })
+        .with_second_tls(self.web_android_tls.clone());
         *self.web.lock().unwrap_or_else(|err| err.into_inner()) = Some(web);
     }
 
@@ -236,6 +290,9 @@ impl Server {
             if let Err(err) = web.start() {
                 log::line(format!("[web] browser pad could not start: {err}"));
             }
+        }
+        if let Some(mdns) = self.mdns.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
+            mdns.announce();
         }
         self.print_banner();
         self.publish_status(true);
@@ -285,6 +342,9 @@ impl Server {
         }
         if let Some(video) = self.video.lock().unwrap_or_else(|err| err.into_inner()).as_mut() {
             video.stop();
+        }
+        if let Some(mdns) = self.mdns.lock().unwrap_or_else(|err| err.into_inner()).take() {
+            mdns.stop();
         }
         self.release_pads();
         self.publish_status(false);
@@ -1729,7 +1789,7 @@ impl Server {
             .collect::<Vec<_>>()
             .join(",");
         let payload = format!(
-            "{{\"running\":{},\"port\":{},\"max_phones\":{},\"pad\":{},\"hostname\":{},\"video_port\":{},\"web_port\":{},\"web_key\":{},\"locked\":{},\"host_slot\":{},\"problems\":[{}],\"peers\":[{}]}}",
+            "{{\"running\":{},\"port\":{},\"max_phones\":{},\"pad\":{},\"hostname\":{},\"video_port\":{},\"web_port\":{},\"web_plain_port\":{},\"web_tls\":{},\"web_android_tls\":{},\"web_key\":{},\"web_mdns\":{},\"locked\":{},\"host_slot\":{},\"problems\":[{}],\"peers\":[{}]}}",
             running,
             self.port,
             self.max_phones,
@@ -1743,7 +1803,15 @@ impl Server {
             } else {
                 "null".into()
             },
+            if self.web_enabled && self.web_plain_port != 0 {
+                self.web_plain_port.to_string()
+            } else {
+                "null".into()
+            },
+            self.web_tls.is_some(),
+            self.web_android_tls.is_some(),
             json_string(&self.web_key),
+            json_string(&self.web_mdns),
             locked,
             host_slot
                 .map(|slot| slot.to_string())
@@ -1804,6 +1872,9 @@ impl Server {
     }
 
     fn announce_network_change(&self, addresses: &[[u8; 4]]) {
+        if let Some(mdns) = self.mdns.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
+            mdns.announce();
+        }
         let ips: Vec<String> = addresses
             .iter()
             .map(|bytes| std::net::Ipv4Addr::from(*bytes).to_string())
@@ -1815,8 +1886,19 @@ impl Server {
             println!("  PC IP        : {ip}");
         }
         if self.web_enabled {
+            let label = if self.web_tls.is_some() { "iOS Web pad " } else { "Web pad     " };
             for ip in &ips {
-                println!("  Web pad      : {}", self.web_url(ip, false));
+                println!("  {label}: {}", self.web_url(ip, false));
+            }
+            if self.web_plain_port != 0 {
+                let label = if self.web_android_tls.is_some() {
+                    "Android HTTPS"
+                } else {
+                    "Android pad  "
+                };
+                for ip in &ips {
+                    println!("  {label}: {}", self.web_plain_url(ip, false));
+                }
             }
         }
         println!("  {}", "-".repeat(58));
@@ -1828,7 +1910,23 @@ impl Server {
 
     // ------------------------------------------------------------------ display
     fn web_url(&self, ip: &str, auto: bool) -> String {
-        let base = format!("http://{ip}:{}/?k={}", self.web_port, uri_escape(&self.web_key));
+        let scheme = if self.web_tls.is_some() { "https" } else { "http" };
+        let host = if self.web_mdns.is_empty() { ip } else { &self.web_mdns };
+        let base = format!("{scheme}://{host}:{}/?k={}", self.web_port, uri_escape(&self.web_key));
+        if auto { format!("{base}&auto=1") } else { base }
+    }
+
+    fn web_plain_url(&self, ip: &str, auto: bool) -> String {
+        let scheme = if self.web_android_tls.is_some() {
+            "https"
+        } else {
+            "http"
+        };
+        let base = format!(
+            "{scheme}://{ip}:{}/?k={}",
+            self.web_plain_port,
+            uri_escape(&self.web_key)
+        );
         if auto { format!("{base}&auto=1") } else { base }
     }
 
@@ -1887,6 +1985,9 @@ impl Server {
         } else {
             log::plain("  Browser pad  : disabled");
         }
+        if self.web_enabled && !self.web_mdns.is_empty() {
+            log::plain(format!("  Auto link    : {} (follows PC IP changes)", self.web_mdns));
+        }
         log::plain(format!("  Controllers  : up to {} phones at once", self.max_phones));
         if mixed {
             log::plain("  Pads 5-8     : DS4/DirectInput (XInput only allows four pads)");
@@ -1898,8 +1999,19 @@ impl Server {
             log::plain(format!("  PC IP        : {ip}"));
         }
         if self.web_enabled {
+            let label = if self.web_tls.is_some() { "iOS Web pad " } else { "Web pad     " };
             for ip in &ips {
-                log::plain(format!("  Web pad      : {}", self.web_url(ip, false)));
+                log::plain(format!("  {label}: {}", self.web_url(ip, false)));
+            }
+            if self.web_plain_port != 0 {
+                let label = if self.web_android_tls.is_some() {
+                    "Android HTTPS"
+                } else {
+                    "Android pad  "
+                };
+                for ip in &ips {
+                    log::plain(format!("  {label}: {}", self.web_plain_url(ip, false)));
+                }
             }
         }
         log::plain("");
@@ -1945,6 +2057,12 @@ impl Server {
                 &std::path::PathBuf::from(&name),
             );
         }
+        if self.wifi_qr {
+            match crate::wifi::detect() {
+                Ok(network) => self.print_wifi_qr_block(&network.payload()),
+                Err(err) => println!("  Wi-Fi QR unavailable: {err}"),
+            }
+        }
         if !self.web_enabled {
             return;
         }
@@ -1967,6 +2085,23 @@ impl Server {
             let guest = format!("lemoGamePad-web-guest-qr-{}.png", safe_ip(extra));
             let _ = qr::save_png(&self.web_url(extra, true), &std::path::PathBuf::from(&guest));
         }
+    }
+
+    /// Print the Wi-Fi QR without echoing its plaintext password payload.
+    fn print_wifi_qr_block(&self, payload: &str) {
+        println!();
+        match qr::terminal(payload) {
+            Ok(text) => println!("{text}"),
+            Err(err) => println!("  QR code unavailable ({err})"),
+        }
+        let path = std::env::current_dir()
+            .unwrap_or_default()
+            .join("lemoGamePad-wifi-qr.png");
+        match crate::wifi::save_png(payload, &path) {
+            Ok(()) => println!("  Wi-Fi QR saved: {} (contains your password)", path.display()),
+            Err(err) => println!("  could not save Wi-Fi QR image: {err}"),
+        }
+        println!("  Wi-Fi join QR: scan this first, then the browser/app QR");
     }
 
     fn print_qr_block(&self, payload: &str, filename: &str, label: &str) {
@@ -2087,6 +2222,7 @@ mod tests {
         config.port = 39777;
         config.video_port = 39778;
         config.web_port = 39779;
+        config.web_mdns_name.clear();
         config.video = false;
         config.web = true;
         config.qr = false;

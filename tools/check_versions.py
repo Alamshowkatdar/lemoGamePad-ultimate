@@ -2,7 +2,7 @@
 """Check that every user-facing version label matches rust/Cargo.toml.
 
     python3 tools/check_versions.py
-    python3 tools/check_versions.py --expected 2.2.5
+    python3 tools/check_versions.py --expected 2.2.8
 
 The Cargo manifest is canonical. Cargo needs three-part semver, so 2.2.0 is
 shown as 2.2 everywhere a person reads the version. --expected is used by the
@@ -179,6 +179,9 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         return 1
 
+    check_all(read("rust/Cargo.lock"), "rust/Cargo.lock",
+              r'(?m)^name = "lemoGamePad-server"\nversion = "([0-9.]+)"',
+              expected, errors, "Cargo.lock package version")
     check_all(read("rust/src/gui/main.rs"), "rust/src/gui/main.rs",
               r'const APP_VERSION:\s*&str\s*=\s*"([0-9.]+)"',
               expected, errors, "APP_VERSION")
@@ -197,7 +200,13 @@ def main() -> int:
     check_all(read("pc/web/app.js"), "pc/web/app.js",
               r'const VERSION\s*=\s*"([0-9.]+)"',
               expected, errors, "browser VERSION")
+    check_all(read("pc/web/sw.js"), "pc/web/sw.js",
+              r'const VERSION\s*=\s*"v([0-9.]+)-web"',
+              expected, errors, "service worker cache VERSION")
     check_web_spans(read("pc/web/index.html"), expected, errors)
+    check_all(read("pc/test_web.py"), "pc/test_web.py",
+              r'const VERSION = "([0-9.]+)"',
+              expected, errors, "browser version fixture")
     check_readme(read("README.md"), expected, errors)
     check_site(read("docs/index.html"), expected, errors)
     check_first(read("CHANGELOG.md"), "CHANGELOG.md",
@@ -206,7 +215,18 @@ def main() -> int:
     check_first(read("docs/LIMITATIONS.md"), "docs/LIMITATIONS.md",
                 rf"© Alam showkat\*\* · v({VERSION_RE})\s*$",
                 expected, errors, "footer version")
-    check_review_title(read("docs/REVIEW.md"), expected, errors)
+    check_all(read("docs/BUILDING.md"), "docs/BUILDING.md",
+              rf"what changed in 1\.3\.6-({VERSION_RE})",
+              expected, errors, "building history range")
+    check_all(read("docs/RELEASING.md"), "docs/RELEASING.md",
+              rf"tag=({VERSION_RE})", expected, errors, "release tag example")
+    review = read("docs/REVIEW.md")
+    check_first(review, "docs/REVIEW.md",
+                rf"^## .* \(({VERSION_RE})\)\s*$",
+                expected, errors, "newest review section label")
+    if "unreleased" in review.lower():
+        errors.append("docs/REVIEW.md: stale 'unreleased' section label")
+    check_review_title(review, expected, errors)
 
     # One physical line can be matched by two checks; keep each distinct error.
     unique_errors = list(dict.fromkeys(errors))

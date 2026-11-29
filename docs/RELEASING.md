@@ -57,12 +57,12 @@ pushes and pull requests.
 
 ## 4. Tag and publish
 
-Use the exact version label as the tag (`2.2.7`). The workflow strips an optional
+Use the exact version label as the tag (`2.2.8`). The workflow strips an optional
 leading `v`, but plain labels keep the APK name, documentation and update checks
 identical. Do not reuse a tag that has already been published.
 
 ```bash
-tag=2.2.7
+tag=2.2.8
 git tag -a "$tag" -m "lemoGamePad ultimate $tag"
 git push origin main --tags
 ```
@@ -89,7 +89,7 @@ Do not upload binaries to git; they belong on the release only.
    sha256sum -c SHA256SUMS.txt
    ```
 
-4. The README badge points at the new release.
+4. The README badge follows `releases/latest` automatically; no per-version edit is needed.
 5. The release notes mention breaking changes, if any.
 
 ## 6. If something is wrong

@@ -40,9 +40,10 @@ Linux and Android have their own guides:
    powershell -ExecutionPolicy Bypass -File .\allow_firewall.ps1
    ```
 
-   It opens inbound UDP on the control port and TCP on the video and
-   browser-pad ports for all network profiles (Domain, Private, Public), because
-   Windows often classifies USB tethering as *Public*.
+   It opens inbound UDP on the control port and TCP on the video and both
+   browser-pad ports (iOS `9878`, Android `9879`) for all network profiles
+   (Domain, Private, Public), because Windows often classifies USB tethering as
+   *Public*. Pass `-WebPlainPort` if you move the second port.
 
    The desktop panel can do both steps for you: open **Settings → Install
    dependencies (asks UAC)**, confirm, and approve the UAC prompt. It adds the

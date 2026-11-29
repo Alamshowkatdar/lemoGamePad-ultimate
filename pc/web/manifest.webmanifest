@@ -1,0 +1,19 @@
+{
+  "name": "lemoGamePad ultimate",
+  "short_name": "lemoGamePad",
+  "description": "Browser gamepad for lemoGamePad ultimate.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05080f",
+  "theme_color": "#0f1a14",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

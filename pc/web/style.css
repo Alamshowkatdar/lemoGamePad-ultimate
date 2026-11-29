@@ -29,6 +29,8 @@
   --surface-alt-sheet: rgba(22, 37, 29, 0.96);
   --card-bg: rgba(22, 37, 29, 0.82);
   --card-line: rgba(62, 240, 140, 0.16);
+  --card-shadow: rgba(62, 240, 140, 0.12);
+  --tracking-scale: 1;
   --line: rgba(233, 251, 241, 0.14);
   --line-strong: rgba(233, 251, 241, 0.24);
   --text-soft: rgba(233, 251, 241, 0.14);
@@ -72,6 +74,77 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+}
+
+/* The pad stays mounted when the link drops. This pill only reports the link
+   state and gives a one-tap reconnect; it never covers the controls. */
+#offline-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(9px + var(--safe-top));
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-sheet);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+#offline-banner[hidden] {
+  display: none;
+}
+
+#offline-banner button {
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+/* iPhone cannot receive a native beforeinstallprompt. This card gives the
+   same Share / Add to Home Screen guidance the Android app shows in-app. */
+#ios-home-card {
+  position: fixed;
+  left: 50%;
+  bottom: calc(56px + var(--safe-bottom));
+  z-index: 28;
+  width: min(340px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 16px;
+  background: var(--surface-sheet);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
+  transform: translateX(-50%);
+}
+
+#ios-home-card[hidden] {
+  display: none;
+}
+
+#ios-home-card b {
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+#ios-home-card code {
+  color: var(--accent);
+  font-size: 9.5px;
 }
 
 /* Keep the pad itself clear of the notch, rounded corners and home indicator.
@@ -286,11 +359,13 @@ button:focus-visible {
   transform: translateX(0);
 }
 
+/* Android's Control Centre uses a compact header and one chip row. The old
+   pinned dock and category headers are gone: the row already names the view. */
 .sheet-head {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: calc(var(--safe-top) + 16px) 14px 10px 18px;
+  align-items: center;
+  gap: 8px;
+  padding: calc(var(--safe-top) + 10px) 12px 8px 14px;
 }
 
 .sheet-titles {
@@ -301,49 +376,31 @@ button:focus-visible {
 .eyebrow {
   margin: 0 0 2px;
   color: var(--accent);
-  font-size: 10px;
-  letter-spacing: 0.2em;
+  font-size: 9px;
+  letter-spacing: 0.18em;
   font-weight: 600;
-}
-
-.sheet-head h2 {
-  margin: 0 0 2px;
-  font-size: 17px;
-  letter-spacing: 0.01em;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .author {
   margin: 0;
   color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.14em;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.sheet-divider {
-  height: 1px;
-  margin: 0 16px 0 18px;
-  background: var(--line);
+.head-actions {
+  display: flex;
   flex: 0 0 auto;
-}
-
-/* Pinned command dock + jump rail: the controls people touch every session
-   stay one tap away, instead of a long scroll through every card. */
-.command-dock {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
-  flex: 0 0 auto;
-  padding: 6px 12px 2px;
 }
 
-.command-dock button,
-.jump-rail button {
-  min-width: 0;
-  min-height: 34px;
+.head-action {
+  min-width: 28px;
+  min-height: 32px;
+  padding: 0 7px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   background: var(--card-bg);
@@ -351,22 +408,46 @@ button:focus-visible {
   font: inherit;
   font-size: 9px;
   font-weight: 650;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.command-dock button {
-  min-height: 42px;
-  padding: 0 1px;
-  color: var(--accent);
-  border-color: var(--line-strong);
-  background: color-mix(in srgb, var(--accent) 12%, var(--card-bg));
-  font-size: 8.5px;
-  letter-spacing: 0.05em;
+#setup-open {
+  min-width: 38px;
 }
 
-.command-dock button.on,
+.sheet-divider {
+  height: 1px;
+  margin: 0 14px;
+  background: var(--line);
+  flex: 0 0 auto;
+}
+
+.jump-rail {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 7px 12px 9px;
+}
+
+.jump-rail button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
 .jump-rail button.on {
   color: var(--on-accent);
   background: var(--accent);
@@ -374,21 +455,6 @@ button:focus-visible {
   box-shadow:
     0 0 0 3px var(--accent-soft),
     0 6px 18px var(--accent-2-soft);
-}
-
-.jump-rail {
-  display: flex;
-  gap: 4px;
-  flex: 0 0 auto;
-  padding: 2px 12px 8px;
-}
-
-.jump-rail button {
-  flex: 1 1 0;
-  min-height: 34px;
-  padding: 0 2px;
-  font-size: 8.5px;
-  letter-spacing: 0.05em;
 }
 
 .sheet-body {
@@ -428,6 +494,23 @@ button:focus-visible {
   margin-top: 7px;
 }
 
+.ui-note {
+  padding: 13px 14px;
+  margin: 0 0 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--accent-sheen), transparent 70%), var(--card-bg);
+  box-shadow: 0 10px 26px var(--card-shadow);
+}
+
+.ui-note[hidden] {
+  display: none;
+}
+
+.ui-note .action {
+  margin-top: 4px;
+}
+
 .card {
   padding: 15px 16px 16px;
   margin: 0 0 12px;
@@ -438,7 +521,9 @@ button:focus-visible {
     var(--card-bg),
     color-mix(in srgb, var(--surface) 52%, var(--card-bg))
   );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 10px 26px var(--card-shadow);
   transition: border-color 0.2s ease;
 }
 
@@ -446,12 +531,35 @@ button:focus-visible {
   animation: group-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 .section-title {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--accent);
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.19em;
+}
+
+.card-help {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tiny {
@@ -746,6 +854,8 @@ button:focus-visible {
 
 #dialog {
   width: min(360px, 100%);
+  max-height: min(86vh, 620px);
+  overflow-y: auto;
   padding: 18px;
   border: 1px solid var(--accent-line);
   border-radius: 18px;
@@ -790,6 +900,95 @@ button:focus-visible {
 #dialog-input[hidden] {
   display: none;
 }
+
+/* Theme swatches preview before applying, like the Android theme sheet. */
+.swatch-mood {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+#theme-preview-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--scrim);
+}
+
+#theme-preview-scrim[hidden] {
+  display: none;
+}
+
+#theme-preview {
+  width: min(380px, 100%);
+  padding: 18px;
+  border: 1px solid var(--preview-line, var(--accent-line));
+  border-radius: 20px;
+  background: var(--preview-surface, var(--surface-sheet));
+  color: var(--preview-text, var(--text));
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+#theme-preview h3 {
+  margin: 0 0 12px;
+  color: var(--preview-accent, var(--accent));
+  font-size: 15px;
+  letter-spacing: 0.12em;
+}
+
+#theme-preview .eyebrow {
+  color: var(--preview-accent-2, var(--accent-2));
+}
+
+#theme-preview .tiny {
+  color: var(--preview-muted, var(--muted));
+}
+
+#theme-preview-pad {
+  position: relative;
+  height: 170px;
+  margin-bottom: 12px;
+  border: 1px solid var(--preview-line, var(--accent-line));
+  border-radius: 24px;
+  background:
+    radial-gradient(70% 80% at 50% -10%, var(--preview-glow, transparent), transparent 70%),
+    linear-gradient(180deg, var(--preview-top, #0f1a14), var(--preview-bottom, #030504));
+  overflow: hidden;
+}
+
+.mock-stick,
+.mock-face {
+  position: absolute;
+  border: 2px solid var(--preview-line, var(--accent-line));
+  background: var(--preview-surface-alt, var(--surface-alt));
+}
+
+.mock-stick {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  top: 58px;
+}
+
+.mock-stick.left { left: 34px; }
+.mock-stick.right { right: 34px; }
+
+.mock-face {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  right: 36px;
+}
+
+.mock-face.top { top: 45px; }
+.mock-face.right { top: 76px; right: 18px; }
+.mock-face.bottom { top: 107px; }
+.mock-face.left { top: 76px; right: 54px; }
 
 /* ---------------------------------------------------------------------- toast */
 #toast {
@@ -1179,10 +1378,6 @@ button:focus-visible {
 @media (min-width: 900px) {
   #settings {
     width: min(760px, 88vw);
-  }
-
-  .command-dock {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   .sheet-group {

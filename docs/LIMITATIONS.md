@@ -4,12 +4,14 @@
 
 ## Limitations
 
-- LAN/local-link only, plain UDP and TCP, no encryption. The QR code is a
-  convenience, not an encrypted pairing protocol. Do not forward these ports to
-  the internet.
-- The browser pad is served over plain HTTP with a per-run key, and its rumble
-  reaches the page only where the browser supports the Vibration API (Android
-  yes, iOS Safari no). Its themes and screen-preview position are per-browser
+- LAN/local-link only. The Android control protocol (UDP) and screen stream
+  (TCP) stay plain and unencrypted; the QR code is a convenience, not an
+  encrypted pairing protocol. Do not forward these ports to the internet.
+- The browser pad is served over plain LAN HTTP by default. Optional HTTPS/WSS
+  now covers both browser pads on their own ports with their own certificates;
+  the Android UDP protocol and screen TCP stream remain unencrypted. Its rumble reaches the page only where the
+  browser supports the Vibration API (Android yes, iOS Safari no). Its themes
+  and screen-preview position are per-browser
   `localStorage` state. Layouts are also local until you explicitly copy a share
   code, open a `#layout=` link or scan it on Android. The PC screen preview still
   depends on the server's screen stream
@@ -46,4 +48,4 @@
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.7
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.8

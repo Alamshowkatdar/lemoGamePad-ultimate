@@ -15,12 +15,38 @@
   <title>lemoGamePad &mdash; browser pad</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="app">
     <h1 class="sr-only">lemoGamePad browser pad</h1>
     <canvas id="pad-canvas" aria-label="Browser gamepad. Drag the sticks and tap the buttons."></canvas>
+
+    <div id="offline-banner" hidden role="status" aria-live="polite">
+      <span id="offline-dot" class="dot warn" aria-hidden="true"></span>
+      <span id="offline-label">PC OFFLINE &middot; PAD READY</span>
+      <button id="offline-reconnect" type="button">RECONNECT</button>
+    </div>
+
+    <div id="ios-home-card" hidden role="status" aria-live="polite">
+      <div class="title-row">
+        <b>ADD TO HOME SCREEN</b>
+        <button id="ios-home-close" class="card-help" type="button" aria-label="Dismiss Add to Home Screen">&times;</button>
+      </div>
+      <p id="ios-home-text" class="tiny">
+        On iPhone, tap Safari's Share button, then <b>Add to Home Screen</b>. The icon opens
+        the pad like an app and keeps the cached pad available when the PC is off.
+      </p>
+      <p id="ios-home-https" class="tiny note" hidden>
+        Offline launch needs HTTPS. Start the receiver with <code>--web-tls-cert</code> and
+        <code>--web-tls-key</code> using a certificate your iPhone trusts.
+      </p>
+      <div class="row actions">
+        <button id="ios-home-later" class="action" type="button">LATER</button>
+        <button id="ios-home-got-it" class="action primary" type="button">GOT IT</button>
+      </div>
+    </div>
 
     <div id="edit-bar" hidden>
       <button type="button" class="action primary" data-edit="done">DONE</button>
@@ -55,22 +81,16 @@
     <aside id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <header class="sheet-head">
         <div class="sheet-titles">
-          <p class="eyebrow">CONTROL CENTRE</p>
-          <h2 id="settings-title">lemoGamePad ultimate</h2>
-          <p class="author">ALAM SHOWKAT &middot; <span id="app-version">v2.2.7</span></p>
+          <p id="settings-title" class="eyebrow">CONTROL CENTRE</p>
+          <p class="author">LEMOGAMEPAD ULTIMATE &middot; <span id="app-version">v2.2.8</span></p>
         </div>
-        <button id="settings-close" class="round" type="button" aria-label="Close settings">&#10005;</button>
+        <div class="head-actions">
+          <button id="setup-open" class="head-action" type="button" aria-label="Replay setup guide">SETUP</button>
+          <button id="help-open" class="head-action" type="button" aria-label="Help and guides">?</button>
+          <button id="settings-close" class="head-action" type="button" aria-label="Close settings">&#10005;</button>
+        </div>
       </header>
       <div class="sheet-divider"></div>
-
-      <div class="command-dock" aria-label="Quick controls">
-        <button type="button" data-quick="connect">CONNECT</button>
-        <button type="button" data-quick="slot">SLOT</button>
-        <button type="button" data-quick="stick">STICK</button>
-        <button type="button" data-quick="theme">THEME</button>
-        <button type="button" data-quick="screen">SCREEN</button>
-        <button id="density-toggle" type="button" aria-pressed="false">DENSE</button>
-      </div>
 
       <nav id="sheet-jump" class="jump-rail" aria-label="Control centre sections">
         <button type="button" data-group="0">LINK</button>
@@ -78,11 +98,29 @@
         <button type="button" data-group="2">STYLE</button>
         <button type="button" data-group="3">LAYOUTS</button>
         <button type="button" data-group="4">SCREEN</button>
+        <button id="density-toggle" type="button" aria-pressed="false">DENSE</button>
       </nav>
 
       <div class="sheet-body">
+        <section id="ui-note" class="ui-note" hidden>
+          <div class="title-row">
+            <h3 class="section-title">NEW CONTROL CENTRE</h3>
+            <button id="ui-note-close" class="card-help" type="button" aria-label="Dismiss what's new">&times;</button>
+          </div>
+          <p class="tiny">
+            Same controls, new layout: SETUP / ? / close in the header, one tab row,
+            per-card help, Battery saver, Connection Doctor and the Android theme
+            catalogue with preview before applying.
+          </p>
+          <button id="ui-note-got-it" class="action primary" type="button">GOT IT</button>
+        </section>
+
         <div class="sheet-group" data-group="0">
           <section id="card-status" class="card">
+            <div class="title-row">
+              <h3 class="section-title">STATUS</h3>
+              <button class="card-help" type="button" data-help="status" aria-label="Status help">?</button>
+            </div>
             <div class="row status-top">
               <span id="sheet-dot" class="dot" aria-hidden="true"></span>
               <b id="sheet-status-title">NOT PAIRED</b>
@@ -96,10 +134,21 @@
               <button id="reconnect-btn" class="action" type="button">RECONNECT</button>
               <button id="disconnect-btn" class="action" type="button">DISCONNECT</button>
             </div>
+            <div class="row between spaced">
+              <span class="tiny">Battery saver &middot; live stats</span>
+              <button id="battery-saver-toggle" class="toggle" type="button" aria-pressed="false">OFF</button>
+            </div>
+            <div class="row gap spaced">
+              <button id="connection-doctor" class="action" type="button">CONNECTION DOCTOR</button>
+            </div>
+            <p class="tiny note">Battery saver pauses the live graph; connection state and buttons keep working.</p>
           </section>
 
           <section id="card-connection" class="card">
-            <h3 class="section-title">CONNECTION</h3>
+            <div class="title-row">
+              <h3 class="section-title">CONNECTION</h3>
+              <button class="card-help" type="button" data-help="connection" aria-label="Connection help">?</button>
+            </div>
             <p id="server-line" class="tiny"></p>
             <p class="tiny label">PLAYER SLOT</p>
             <div id="slot-row" class="chip-row"></div>
@@ -118,7 +167,10 @@
 
         <div class="sheet-group" data-group="1" hidden>
           <section id="card-controls" class="card">
-            <h3 class="section-title">CONTROLS</h3>
+            <div class="title-row">
+              <h3 class="section-title">CONTROLS</h3>
+              <button class="card-help" type="button" data-help="controls" aria-label="Controls help">?</button>
+            </div>
             <p id="deadzone-label" class="tiny label">STICK DEADZONE &middot; 12%</p>
             <input id="deadzone" class="slider" type="range" min="0" max="40" step="1" value="12" aria-label="Stick deadzone">
             <p id="curve-label" class="tiny label spaced">STICK CURVE &middot; 0%</p>
@@ -158,7 +210,10 @@
 
         <div class="sheet-group" data-group="2" hidden>
           <section id="card-appearance" class="card">
-            <h3 class="section-title">APPEARANCE</h3>
+            <div class="title-row">
+              <h3 class="section-title">APPEARANCE</h3>
+              <button class="card-help" type="button" data-help="appearance" aria-label="Appearance help">?</button>
+            </div>
             <p class="tiny label">THEME &middot; TAP A PALETTE TO CROSS-FADE THE PAD</p>
             <div id="theme-grid" class="theme-grid"></div>
             <p class="tiny label spaced">FACE BUTTON LABELS</p>
@@ -181,7 +236,10 @@
 
         <div class="sheet-group" data-group="3" hidden>
           <section id="card-layouts" class="card">
-            <h3 class="section-title">LAYOUTS</h3>
+            <div class="title-row">
+              <h3 class="section-title">LAYOUTS</h3>
+              <button class="card-help" type="button" data-help="layouts" aria-label="Layouts help">?</button>
+            </div>
             <div class="row gap">
               <button id="edit-layout" class="action" type="button">CUSTOMIZE</button>
               <button id="save-layout" class="action primary" type="button">SAVE AS&hellip;</button>
@@ -202,7 +260,10 @@
 
         <div class="sheet-group" data-group="4" hidden>
           <section id="card-screen" class="card">
-            <h3 class="section-title">PC SCREEN</h3>
+            <div class="title-row">
+              <h3 class="section-title">PC SCREEN</h3>
+              <button class="card-help" type="button" data-help="screen" aria-label="PC screen help">?</button>
+            </div>
             <div class="row between">
               <span class="tiny">Screen preview window</span>
               <button id="screen-toggle" class="toggle" type="button" aria-pressed="false">OFF</button>
@@ -223,7 +284,7 @@
           </section>
         </div>
 
-        <p class="footer">lemoGamePad ultimate&trade;<br>by Alam showkat &middot; <span id="footer-version">v2.2.7</span></p>
+        <p class="footer">lemoGamePad ultimate&trade;<br>by Alam showkat &middot; <span id="footer-version">v2.2.8</span></p>
       </div>
     </aside>
   </div>
@@ -237,6 +298,26 @@
       <div class="row gap">
         <button id="dialog-cancel" class="action" type="button">CANCEL</button>
         <button id="dialog-ok" class="action primary" type="button">SAVE</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="theme-preview-scrim" hidden>
+    <div id="theme-preview" role="dialog" aria-modal="true" aria-labelledby="theme-preview-title">
+      <p class="eyebrow">THEME PREVIEW</p>
+      <h3 id="theme-preview-title">CYBERPUNK</h3>
+      <div id="theme-preview-pad" aria-hidden="true">
+        <span class="mock-stick left"></span>
+        <span class="mock-stick right"></span>
+        <span class="mock-face top"></span>
+        <span class="mock-face right"></span>
+        <span class="mock-face bottom"></span>
+        <span class="mock-face left"></span>
+      </div>
+      <p id="theme-preview-mood" class="tiny"></p>
+      <div class="row gap">
+        <button id="theme-preview-cancel" class="action" type="button">CANCEL</button>
+        <button id="theme-preview-apply" class="action primary" type="button">APPLY THEME</button>
       </div>
     </div>
   </div>

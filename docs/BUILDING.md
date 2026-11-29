@@ -25,13 +25,18 @@ pc/
     index.html              browser pad markup
     style.css               responsive pad styling
     app.js                  touch/keyboard input, WebSocket client, rumble
+    sw.js                   offline shell (HTTPS only, iOS Home Screen launch)
+    manifest.webmanifest    standalone Home Screen metadata and icon
     favicon.svg             page icon
+    icon.png                standalone Home Screen touch icon
 rust/
   src/main.rs               CLI entrypoint and shutdown handling
   src/gui/main.rs           native eframe/egui desktop panel entrypoint
   src/server.rs             UDP receiver, slots, swaps, party lock, status
   src/pad/                  native ViGEmBus and uinput backends
   src/video.rs              PC screen stream
+  src/tls_stream.rs         optional rustls adapter for browser pad HTTPS/WSS
+  src/mdns.rs               small .local responder for IP-changing Home Screen links
   src/web.rs                browser pad HTTP + WebSocket server
 pc/
   build_rust.sh             copies both Cargo binaries into pc/dist
@@ -67,7 +72,7 @@ android/
     Protocol.kt             wire format constants + shared state
   keystore/                 your local signing key (git-ignored, never pushed)
 docs/
-  REVIEW.md                 what changed in 1.3.6-2.2.7 and why (bug list + notes)
+  REVIEW.md                 what changed in 1.3.6-2.2.8 and why (bug list + notes)
   INSTALL-WINDOWS.md        Windows install and manual setup
   INSTALL-LINUX.md          Linux release binary, source setup, capture notes
   ANDROID.md                app install, transports, pairing, usage, settings
@@ -85,6 +90,7 @@ THIRD_PARTY_LICENSES.md     licenses of bundled dependencies
 .github/                    CI, release workflow, issue/PR templates, dependabot
 tools/
   check_versions.py         verifies every user-facing version label
+  make_web_cert.sh          generates the local CA and iOS/Android browser certificates
   preflight.sh              offline version/Rust/PC/Android check before tagging
 publish.ps1                 commit + push every change to this repository
 release/                    local build output (git-ignored; use GitHub Releases)

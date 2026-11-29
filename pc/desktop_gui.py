@@ -24,12 +24,13 @@ import urllib.parse
 import urllib.request
 import webbrowser
 from dataclasses import dataclass, replace
+from wifi_qr import WifiNetwork, detect as detect_wifi, save_png as save_wifi_qr_png
 from pathlib import Path
 from typing import Any, Optional
 
 
 MAX_PHONES = 8
-APP_VERSION = "2.2.7"
+APP_VERSION = "2.2.8"
 REPO_OWNER = "Alamshowkatdar"
 REPO_NAME = "lemoGamePad-ultimate"
 RELEASES_API = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest"
@@ -180,8 +181,13 @@ class GuiConfig:
     video_port: Optional[int] = None
     no_web: bool = False
     web_port: Optional[int] = None
+    web_plain_port: Optional[int] = None
     web_key: str = ""
     web_key_file: str = ""
+    web_tls_cert: str = ""
+    web_tls_key: str = ""
+    web_android_tls_cert: str = ""
+    web_android_tls_key: str = ""
     video_fps: int = 60
     video_width: int = 480
     video_quality: int = 42
@@ -195,6 +201,18 @@ def resolved_ports(config: GuiConfig) -> tuple[Optional[int], Optional[int]]:
     video_port = None if config.no_video else (config.video_port or config.port + 1)
     web_port = None if config.no_web else (config.web_port or config.port + 2)
     return video_port, web_port
+
+
+def resolved_plain_port(config: GuiConfig) -> Optional[int]:
+    """Return the second browser pad port used by Android."""
+    _, web_port = resolved_ports(config)
+    if web_port is None:
+        return None
+    if config.web_plain_port is not None:
+        return config.web_plain_port or None
+    if (config.web_tls_cert or config.web_android_tls_cert) and web_port < 65535:
+        return web_port + 1
+    return None
 
 
 def validate_config(config: GuiConfig) -> Optional[str]:
@@ -225,8 +243,22 @@ def validate_config(config: GuiConfig) -> Optional[str]:
         return "browser pad port must differ from the screen stream port"
     if web_port is not None and web_port == config.port:
         return "browser pad port must differ from the control port"
+    plain_port = resolved_plain_port(config)
+    if plain_port is not None:
+        if not 1 <= plain_port <= 65535:
+            return "plain browser pad port must be between 1 and 65535"
+        if plain_port == config.port:
+            return "plain browser pad port must differ from the control port"
+        if video_port is not None and plain_port == video_port:
+            return "plain browser pad port must differ from the screen stream port"
+        if web_port is not None and plain_port == web_port:
+            return "plain browser pad port must differ from the browser pad port"
     if config.web_key and config.web_key_file:
         return "use either a fixed browser key or a key file, not both"
+    if bool(config.web_tls_cert) != bool(config.web_tls_key):
+        return "browser HTTPS needs both a TLS certificate and a key"
+    if bool(config.web_android_tls_cert) != bool(config.web_android_tls_key):
+        return "Android HTTPS needs both a TLS certificate and a key"
     return None
 
 
@@ -268,9 +300,10 @@ def qr_payload(host: str, port: int, name: str, auto: bool = False) -> str:
     return f"vpad://connect?{query}" + ("&a=1" if auto else "")
 
 
-def web_url(ip: str, port: int, key: str, auto: bool = False) -> str:
+def web_url(ip: str, port: int, key: str, auto: bool = False, secure: bool = False) -> str:
     """Browser pad link; query order is part of the existing protocol."""
-    url = f"http://{ip}:{port}/?k={urllib.parse.quote(key, safe='-_')}"
+    scheme = "https" if secure else "http"
+    url = f"{scheme}://{ip}:{port}/?k={urllib.parse.quote(key, safe='-_')}"
     return f"{url}&auto=1" if auto else url
 
 
@@ -322,10 +355,19 @@ def server_arguments(config: GuiConfig) -> list[str]:
         args.append("--no-web")
     elif config.web_port:
         args += ["--web-port", str(config.web_port)]
+    plain_port = resolved_plain_port(config)
+    if plain_port is not None:
+        args += ["--web-plain-port", str(plain_port)]
     if config.web_key:
         args += ["--web-key", config.web_key]
     if config.web_key_file:
         args += ["--web-key-file", config.web_key_file]
+    if config.web_tls_cert:
+        args += ["--web-tls-cert", config.web_tls_cert]
+        args += ["--web-tls-key", config.web_tls_key]
+    if config.web_android_tls_cert:
+        args += ["--web-android-tls-cert", config.web_android_tls_cert]
+        args += ["--web-android-tls-key", config.web_android_tls_key]
     if config.no_install_deps:
         args.append("--no-install-deps")
     return args
@@ -395,6 +437,7 @@ def pairing_options(
     status: Optional[dict[str, Any]],
     config: GuiConfig,
     ip: str,
+    wifi: Optional[WifiNetwork] = None,
 ) -> list[tuple[str, str]]:
     """Return all QR/link choices for one LAN address."""
     if not status:
@@ -406,9 +449,27 @@ def pairing_options(
         ("App guest", qr_payload(ip, port, name, auto=True)),
     ]
     if not config.no_web and status.get("web_port") and status.get("web_key"):
-        web = web_url(ip, int(status["web_port"]), str(status["web_key"]))
+        # A live receiver's .local name follows DHCP changes. Fall back to the
+        # selected IP when mDNS is unavailable or the server is stopped.
+        web_host = str(status.get("web_mdns") or ip) if status.get("running") else ip
+        web = web_url(
+            web_host,
+            int(status["web_port"]),
+            str(status["web_key"]),
+            secure=bool(status.get("web_tls", config.web_tls_cert)),
+        )
         options.append(("Browser", web))
         options.append(("Browser guest", f"{web}&auto=1"))
+        plain_port = status.get("web_plain_port") or resolved_plain_port(config)
+        if plain_port:
+            android_secure = bool(
+                status.get("web_android_tls", config.web_android_tls_cert)
+            )
+            plain = web_url(
+                ip, int(plain_port), str(status["web_key"]), secure=android_secure
+            )
+            options.append(("Android HTTPS" if android_secure else "Android pad", plain))
+        options.append(("Wi-Fi setup", wifi.payload() if wifi else ""))
     return options
 
 
@@ -448,6 +509,9 @@ class GuiApp:
         self.closing = False
         self.qr_key: tuple[Any, ...] = ()
         self.qr_photo = None
+        self.wifi_checked = False
+        self.wifi: Optional[WifiNetwork] = None
+        self.wifi_payload = ""
         self.theme_name = "dark"
         self.palette = theme_palette(self.theme_name)
         self.font = ui_font()
@@ -1129,8 +1193,13 @@ class GuiApp:
         self.web_var = tk.BooleanVar(value=not cfg.no_web)
         self.video_port_var = tk.StringVar(value=str(cfg.video_port or ""))
         self.web_port_var = tk.StringVar(value=str(cfg.web_port or ""))
+        self.web_plain_port_var = tk.StringVar(value=str(cfg.web_plain_port or ""))
         self.web_key_var = tk.StringVar(value=cfg.web_key)
         self.web_key_file_var = tk.StringVar(value=cfg.web_key_file)
+        self.web_tls_cert_var = tk.StringVar(value=cfg.web_tls_cert)
+        self.web_tls_key_var = tk.StringVar(value=cfg.web_tls_key)
+        self.web_android_tls_cert_var = tk.StringVar(value=cfg.web_android_tls_cert)
+        self.web_android_tls_key_var = tk.StringVar(value=cfg.web_android_tls_key)
         self.video_fps_var = tk.StringVar(value=str(cfg.video_fps))
         self.video_width_var = tk.StringVar(value=str(cfg.video_width))
         self.video_quality_var = tk.StringVar(value=str(cfg.video_quality))
@@ -1469,6 +1538,7 @@ class GuiApp:
                 ("Browser guest", "Browser guest"),
                 ("App", "App"),
                 ("App guest", "App guest"),
+                ("Wi-Fi setup", "Wi-Fi setup"),
             ]
         ):
             ttk.Radiobutton(
@@ -1502,7 +1572,7 @@ class GuiApp:
         note.pack(fill="x", pady=(12, 0))
         ttk.Label(
             note,
-            text="Works on the same Wi-Fi / LAN. Guest codes join the next free pad without changing a saved seat.",
+            text="Works on the same Wi-Fi / LAN. Guest codes join the next free pad. Wi-Fi setup contains the plaintext password: scan it first, then a pad QR, and keep the saved PNG private.",
             style="Muted.TLabel",
             wraplength=330,
             justify="left",
@@ -1563,8 +1633,18 @@ class GuiApp:
 
         browser = self._settings_card(page, "BROWSER PAD", 1, 0)
         self._field(browser, 0, "TCP port", ttk.Entry(browser, textvariable=self.web_port_var, width=12))
-        self._field(browser, 1, "Fixed key", ttk.Entry(browser, textvariable=self.web_key_var, width=22))
-        self._field(browser, 2, "Key file", ttk.Entry(browser, textvariable=self.web_key_file_var, width=22))
+        self._field(browser, 1, "Plain port", ttk.Entry(browser, textvariable=self.web_plain_port_var, width=12))
+        self._field(browser, 2, "Fixed key", ttk.Entry(browser, textvariable=self.web_key_var, width=22))
+        self._field(browser, 3, "Key file", ttk.Entry(browser, textvariable=self.web_key_file_var, width=22))
+        self._field(browser, 4, "TLS cert", ttk.Entry(browser, textvariable=self.web_tls_cert_var, width=22))
+        self._field(browser, 5, "TLS key", ttk.Entry(browser, textvariable=self.web_tls_key_var, width=22))
+        self._field(browser, 6, "Android cert", ttk.Entry(browser, textvariable=self.web_android_tls_cert_var, width=22))
+        self._field(browser, 7, "Android key", ttk.Entry(browser, textvariable=self.web_android_tls_key_var, width=22))
+        ttk.Label(
+            browser,
+            text="iOS and Android use separate HTTPS ports and certificates. Trust the generated CA on both phones; leave Android TLS blank for plain HTTP.",
+            foreground="#8aa6b2",
+        ).grid(row=8, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
         video = self._settings_card(page, "SCREEN PREVIEW", 1, 1)
         self._field(video, 0, "TCP port", ttk.Entry(video, textvariable=self.video_port_var, width=12))
@@ -1618,6 +1698,7 @@ class GuiApp:
             "max_phones": number("Players", self.max_var),
             "video_port": number("Screen port", self.video_port_var),
             "web_port": number("Browser port", self.web_port_var),
+            "web_plain_port": number("Plain browser port", self.web_plain_port_var),
             "video_fps": number("Screen FPS", self.video_fps_var),
             "video_width": number("Screen width", self.video_width_var),
             "video_quality": number("Screen quality", self.video_quality_var),
@@ -1640,8 +1721,13 @@ class GuiApp:
             video_port=values["video_port"],
             no_web=not self.web_var.get(),
             web_port=values["web_port"],
+            web_plain_port=values["web_plain_port"],
             web_key=self.web_key_var.get().strip(),
             web_key_file=self.web_key_file_var.get().strip(),
+            web_tls_cert=self.web_tls_cert_var.get().strip(),
+            web_tls_key=self.web_tls_key_var.get().strip(),
+            web_android_tls_cert=self.web_android_tls_cert_var.get().strip(),
+            web_android_tls_key=self.web_android_tls_key_var.get().strip(),
             video_fps=int(values["video_fps"]),
             video_width=int(values["video_width"]),
             video_quality=int(values["video_quality"]),
@@ -1721,6 +1807,12 @@ class GuiApp:
         link = self.link_var.get()
         if not link:
             return
+        if self.link_kind_var.get() == "Wi-Fi setup":
+            self.messagebox.showinfo(
+                "Wi-Fi password hidden",
+                "Copy is disabled for the Wi-Fi QR. Save the PNG instead and keep it private.",
+            )
+            return
         self.root.clipboard_clear()
         self.root.clipboard_append(link)
         self.append_log(f"copied: {link}")
@@ -1732,23 +1824,34 @@ class GuiApp:
             )
             return
         ip = self.ip_var.get() or (local_ips() or ["127.0.0.1"])[0]
+        host = str(self.server.get("web_mdns") or ip)
         webbrowser.open(
-            web_url(ip, int(self.server.get("web_port", 9878)), str(self.server["web_key"]))
+            web_url(
+                host,
+                int(self.server.get("web_port", 9878)),
+                str(self.server["web_key"]),
+                secure=bool(self.server.get("web_tls", self.config.web_tls_cert)),
+            )
         )
 
     def save_qr(self) -> None:
-        payload = self.link_var.get()
+        is_wifi = self.link_kind_var.get() == "Wi-Fi setup"
+        payload = self.wifi_payload if is_wifi else self.link_var.get()
         if not payload:
             return
         path = self.filedialog.asksaveasfilename(
             defaultextension=".png",
-            initialfile="lemoGamePad-pairing.png",
+            initialfile="lemoGamePad-wifi-qr.png" if is_wifi else "lemoGamePad-pairing.png",
             filetypes=[("PNG image", "*.png")],
         )
         if not path:
             return
         try:
-            qr_image(payload).save(path)
+            if is_wifi:
+                if not save_wifi_qr_png(payload, path):
+                    raise RuntimeError("QR encoder is unavailable")
+            else:
+                qr_image(payload).save(path)
             self.append_log(f"QR saved: {path}")
         except Exception as exc:
             self.messagebox.showerror("Could not save QR", str(exc))
@@ -1956,17 +2059,32 @@ class GuiApp:
             self.ip_combo["values"] = ips
 
         ip = self.ip_var.get()
-        options = pairing_options(self.server, self.config, ip) if ip else []
+        # Detect once, when the pairing tab is first refreshed. Reading a saved
+        # PSK can need polkit/UAC approval, so never do it on every poll.
+        if not self.wifi_checked:
+            self.wifi_checked = True
+            try:
+                self.wifi = detect_wifi()
+            except Exception:
+                self.wifi = None
+        options = pairing_options(self.server, self.config, ip, self.wifi) if ip else []
         names = [name for name, _ in options]
         if self.link_kind_var.get() not in names:
             self.link_kind_var.set(names[-1] if names else "Browser")
         payload = dict(options).get(self.link_kind_var.get(), "")
+        is_wifi = self.link_kind_var.get() == "Wi-Fi setup"
 
         key = (ip, self.link_kind_var.get(), payload)
         if key == self.qr_key:
             return
         self.qr_key = key
-        self.link_var.set(payload)
+        self.wifi_payload = payload if is_wifi else ""
+        if is_wifi:
+            self.link_var.set(
+                "Wi-Fi QR — password hidden" if payload else "Wi-Fi setup unavailable"
+            )
+        else:
+            self.link_var.set(payload)
         if not payload:
             self.qr_label.configure(
                 image="", text="Start the server to show a pairing QR."
@@ -1996,8 +2114,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--no-rumble", action="store_true")
     ap.add_argument("--no-video", action="store_true")
     ap.add_argument("--no-web", action="store_true")
+    ap.add_argument("--web-port", type=int, default=0)
+    ap.add_argument("--web-plain-port", type=int, default=None)
     ap.add_argument("--web-key", default="")
     ap.add_argument("--web-key-file", default="")
+    ap.add_argument("--web-tls-cert", default="")
+    ap.add_argument("--web-tls-key", default="")
+    ap.add_argument("--web-android-tls-cert", default="")
+    ap.add_argument("--web-android-tls-key", default="")
     ap.add_argument("--no-install-deps", action="store_true")
     ap.add_argument(
         "--no-update-check",
@@ -2019,8 +2143,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         no_rumble=args.no_rumble,
         no_video=args.no_video,
         no_web=args.no_web,
+        web_port=args.web_port or None,
+        web_plain_port=args.web_plain_port,
         web_key=args.web_key,
         web_key_file=args.web_key_file,
+        web_tls_cert=args.web_tls_cert,
+        web_tls_key=args.web_tls_key,
+        web_android_tls_cert=args.web_android_tls_cert,
+        web_android_tls_key=args.web_android_tls_key,
         no_install_deps=args.no_install_deps,
         check_updates=not args.no_update_check,
     )

@@ -1,12 +1,15 @@
 mod cli;
 mod log;
+mod mdns;
 mod pad;
 mod proto;
 mod qr;
 mod server;
 mod util;
+mod tls_stream;
 mod video;
 mod web;
+mod wifi;
 
 use server::Server;
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -51,7 +51,7 @@ It installs the distribution packages (Python 3 with venv/pip for the source
 tools, X11 libraries for the panel, a Wayland capture helper and Rust build tools
 when Cargo is missing), loads the
 `uinput` module, installs the udev rule, adds your user to the `input` group,
-creates `pc/.venv`, pip-installs `pc/requirements.txt`, opens UDP 9876 / TCP 9877 / TCP 9878 when `ufw` or
+creates `pc/.venv`, pip-installs `pc/requirements.txt`, opens UDP 9876 / TCP 9877 / TCP 9878 / TCP 9879 when `ufw` or
 `firewalld` is active, and adds a **lemoGamePad ultimate** entry to the
 application menu. It is safe to rerun, and `pc/linux/install-uinput.sh` still
 works as an alias for older instructions.
@@ -95,9 +95,9 @@ Linux notes:
   Wayland backend. On a headless machine the server still works as a gamepad and
   prints why capture is unavailable.
 - `install-linux.sh` opens UDP `9876` and TCP `9877` (screen stream) plus TCP
-  `9878` (browser pad) when `ufw` or `firewalld` is active. Other firewall
-  setups are left alone; if phones cannot reach the PC, allow those three ports
-  yourself.
+  `9878` (iOS browser pad) and `9879` (Android browser pad) when `ufw` or
+  `firewalld` is active. Other firewall setups are left alone; if phones cannot
+  reach the PC, allow those four ports yourself.
 - Rumble uses the standard evdev force-feedback API, so games that rumble
   through SDL work without per-game configuration.
 

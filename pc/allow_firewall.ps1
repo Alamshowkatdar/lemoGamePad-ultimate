@@ -15,8 +15,11 @@ param(
     [ValidateRange(0, 65535)]
     [int]$VideoPort = 0,
     # Control port + 2 by default; pass -WebPort 0 to skip the browser pad rule.
-    [ValidateRange(0, 65535)]
-    [int]$WebPort = 0
+    [ValidateRange(-1, 65535)]
+    [int]$WebPort = -1,
+    # Web port + 1 by default; pass -WebPlainPort 0 to skip the second browser rule.
+    [ValidateRange(-1, 65535)]
+    [int]$WebPlainPort = -1
 )
 
 if ($Port -lt 1 -or $Port -gt 65534) {
@@ -72,7 +75,7 @@ if ($VideoPort -gt 0) {
 }
 
 $withWeb = $false
-if ($WebPort -eq 0 -and $Port -le 65533) {
+if ($WebPort -eq -1 -and $Port -le 65533) {
     $WebPort = $Port + 2
 }
 if ($WebPort -gt 0) {
@@ -81,6 +84,21 @@ if ($WebPort -gt 0) {
         exit 1
     }
     $withWeb = $true
+}
+
+$withWebPlain = $false
+if ($WebPlainPort -eq -1) {
+    $WebPlainPort = 0
+    if ($WebPort -gt 0 -and $WebPort -lt 65535) {
+        $WebPlainPort = $WebPort + 1
+    }
+}
+if ($WebPlainPort -gt 0) {
+    if ($WebPlainPort -lt 1 -or $WebPlainPort -gt 65535 -or $WebPlainPort -eq $Port -or $WebPlainPort -eq $VideoPort -or $WebPlainPort -eq $WebPort) {
+        Write-Host "Invalid -WebPlainPort $WebPlainPort." -ForegroundColor Red
+        exit 1
+    }
+    $withWebPlain = $true
 }
 
 function Add-Rule {
@@ -106,6 +124,10 @@ if ($withVideo) {
 if ($withWeb) {
     Add-Rule "lemoGamePad ultimate (TCP $WebPort)" "TCP" $WebPort
 }
+# The second browser pad (Android/HTTPS with its own certificate) uses web port + 1.
+if ($withWebPlain) {
+    Add-Rule "lemoGamePad ultimate (TCP $WebPlainPort)" "TCP" $WebPlainPort
+}
 
 Write-Host "Firewall rules added for:" -ForegroundColor Green
 Write-Host "  $Program"
@@ -116,5 +138,8 @@ if ($withVideo) {
 }
 if ($withWeb) {
     Write-Host "  TCP $WebPort (browser pad)"
+}
+if ($withWebPlain) {
+    Write-Host "  TCP $WebPlainPort (second browser pad)"
 }
 Write-Host "  Profile: Any (Wi-Fi and USB tethering)"

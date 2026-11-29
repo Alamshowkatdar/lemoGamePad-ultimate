@@ -2,6 +2,36 @@
 
 Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
+## 2.2.8
+
+- Browser pad Control Centre now matches Android's compact header, six-tab row,
+  per-card help, Battery saver, Connection Doctor and ten-theme catalogue with
+  preview before applying. Browser-only layout sharing and screen preview stay.
+- A first-run note explains the new Control Centre once. The pad stays visible
+  when the PC disconnects, with a link-state pill and one-tap RECONNECT.
+- iPhone Safari shows an Add to Home Screen card. Optional
+  `--web-tls-cert` / `--web-tls-key` serve the pad over HTTPS/WSS and enable a
+  cached offline Home Screen launch when the certificate is trusted by iOS.
+- The Rust receiver advertises a stable `<PC name>.local` address, so a Home
+  Screen pad link follows DHCP IP changes. The GUI field, `--web-mdns-name` and
+  `--no-mdns` control it; the UI falls back to the IP link if mDNS is blocked.
+- iOS and Android browser pads are separate HTTPS listeners on their own ports
+  with their own certificates (`--web-android-tls-cert` /
+  `--web-android-tls-key`), so both have a valid certificate after trusting the
+  generated CA. `tools/make_web_cert.sh` generates the CA, iPhone profile,
+  Android `ca.der` and both leaf certificates.
+- A separate Wi‑Fi setup QR can be printed with `--wifi-qr` or saved from the
+  Pairing tab. It reads the PC's active SSID/password (Linux `nmcli`, Windows
+  `netsh`) so the phone joins the same network before scanning the pad QR. The
+  payload contains the password, is never echoed to the console/log, and saved
+  PNGs get owner-only permissions.
+- Fixed the Android listener using the iOS TLS context, a partially started
+  dual listener after a second-port bind failure, non-blocking accepted sockets
+  on Windows, a Service Worker that hid expired pairing keys, BFCache restores
+  that stayed offline, and Connection Doctor showing `ws://` on an HTTPS pad.
+- Both firewalls/installers now open the second browser port, and the desktop
+  panel accepts the documented TLS/plain-port flags.
+
 ## 2.2.7
 
 - **Pairing QR codes now update on stop/restart.** QR textures were cached by

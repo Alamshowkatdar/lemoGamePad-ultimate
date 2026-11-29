@@ -8,18 +8,19 @@ Android app, no account and no internet connection.
 
 The page is served by the PC, uses only local files and talks to the server
 over a WebSocket on the local network. It never loads a CDN script, web font,
-analytics service or any other remote resource. It mirrors most of the Android
-pad: nine browser themes, PS/Xbox face labels, player slots, layout editing and
-saved arrangements, plus latency, status and the PC screen preview. The Android
-app has ten themes; the two newer Android palettes are not in the browser build.
+analytics service or any other remote resource. It mirrors the Android pad:
+the same ten themes, PS/Xbox face labels, player slots, layout editing and saved
+arrangements, plus latency, status and the PC screen preview.
 
-**CONTROL CENTRE** opens from the pad's settings button. A pinned QUICK dock and
-category rail jump straight to CONNECT, SLOT, STICK, THEME or SCREEN, and each
-category remembers where you scrolled. On a wide window the cards sit in two
-columns; **DENSE** hides the longer notes when you want to see more at once.
-The sheet picks up the active theme's gradient and accent glow, active tabs and
-theme swatches animate, and each palette has its own press ripple. The MOTION
-switch turns all of that off for players who prefer a still pad.
+**CONTROL CENTRE** opens from the pad's settings button. A compact header holds
+SETUP, ? and close actions; one six-tab row jumps to LINK, PAD, STYLE, LAYOUTS,
+SCREEN or DENSE, and each category remembers where you scrolled. On a wide
+window the cards sit in two columns; **DENSE** hides the longer notes when you
+want to see more at once. The sheet picks up the active theme's gradient and
+accent glow, active tabs and theme swatches animate, and each palette has its
+own press ripple. The MOTION switch turns all of that off for players who prefer
+a still pad. Browser-only LAYOUTS and SCREEN stay; Android-only controls are not
+stubbed out.
 
 ## Open it
 
@@ -61,15 +62,26 @@ Safari, using the same local WebSocket as every other browser.
   icon keeps the original URL, including `?k=`, but the key is random for every
   server run by default. Start the server with
   `--web-key-file lemoGamePad-web.key` (or a fixed `--web-key`) and scan the QR
-  once; the saved shortcut then keeps working after a restart. See
-  [Command-line options](COMMAND-LINE.md).
+  once; the saved shortcut then keeps working after a restart. The page also
+  caches the last valid key locally, so a shortcut saved without a query string
+  can reconnect on its own. See [Command-line options](COMMAND-LINE.md).
+- **The Home Screen link follows IP changes.** The Rust receiver advertises a
+  stable `<PC name>.local` address with mDNS and prints/QRs that name instead of
+  today's LAN IP. Add that printed URL to Home Screen once; after DHCP moves the
+  PC, the `.local` name resolves to its new IP. The name is editable in the
+  receiver's Settings tab or with `--web-mdns-name`; `--no-mdns` keeps the old
+  IP-only link. If port 5353 is unavailable, the receiver falls back to the IP
+  link and the printed link changes with it.
+- **An in-app card shows the exact steps.** Once the pad is open on iPhone, a
+  short **ADD TO HOME SCREEN** card explains Safari's Share → Add to Home Screen
+  gesture. It can be dismissed with **GOT IT** (remembered) or **LATER**.
 - **Safe areas are respected.** The pad canvas avoids the notch and the home
   indicator, and the screen preview is clamped inside the same safe area. Use
   landscape for larger controls.
 - **No gyro or tilt aim in the browser.** Motion sensors are Android-app
   features. iOS also requires `DeviceOrientationEvent.requestPermission()` from
-  a tap and a secure (HTTPS) context; this page is plain LAN `http://`, so that
-  path is deliberately not offered.
+  a tap and a secure (HTTPS) context; the browser pad deliberately does not
+  offer that path even when HTTPS is enabled.
 - **Rumble becomes a sound cue on iOS.** Safari has no Vibration API, so with
   **SOUND CUE FALLBACK** on (the default) a quiet tone follows the rumble
   strength instead. It only plays where vibration is unavailable, so Android
@@ -79,9 +91,63 @@ Safari, using the same local WebSocket as every other browser.
   tab is backgrounded. The pad releases every button when hidden and reconnects
   automatically on wake (or when Wi-Fi returns); tap **RECONNECT** if the status
   still says CONNECTING. Keeping the tab in the foreground is still fastest.
-- **Keep the LAN URL.** A public HTTPS page cannot open the server's local
-  `ws://` socket, and this server has no TLS mode. Always use the `http://`
-  address printed in the console.
+- **Keep the LAN URL.** A public HTTPS page cannot open a local plain `ws://`
+  socket. Use the `http://` address printed in the console, or enable the
+  optional HTTPS mode below and use the printed `https://` address; the page
+  then switches to `wss://` automatically.
+
+## Offline pad and iOS Home Screen
+
+The pad now stays on screen when the link drops. A small pill at the top reads
+`PC OFFLINE · RECONNECTING` (or `LINK EXPIRED · PAD READY`) and offers
+**RECONNECT**; it never covers the controls. Buttons keep their last released
+state, so a lost socket cannot leave a stuck input.
+
+A Service Worker caches the page, CSS, JavaScript, icon and manifest. On iOS it
+only runs on HTTPS with a certificate the phone trusts, so a true offline Home
+Screen launch requires all of these:
+
+1. Generate a trusted local CA plus certificate with
+   `tools/make_web_cert.sh <PC-name> <LAN-IP>`, then start the receiver with the
+   printed `--web-tls-cert PATH --web-tls-key PATH` arguments. The script reuses
+   its CA on later runs so the phone only needs to trust it once.
+2. Install and trust the issuing CA on the iPhone (a plain self-signed leaf is
+   usually rejected by Safari's Service Worker check).
+3. Open the printed `https://PC-NAME.local:9878/?k=...` URL in Safari and use
+   **Share → Add to Home Screen**. Keep `--web-key-file` so the key stays valid;
+   the `.local` name follows future IP changes. The certificate must also include
+   that hostname in its subject alternative names.
+
+With plain HTTP the shortcut still opens while the PC is on, but there is no
+offline shell. HTTPS here protects only the browser pad's HTTP/WebSocket
+traffic; the Android UDP protocol and screen TCP stream are unchanged.
+
+When TLS is enabled the receiver opens a second browser pad port (by default
+`web port + 1`) with the same pairing key. Give it its own certificate with
+`--web-android-tls-cert` / `--web-android-tls-key`, then Android uses
+`https://PC-IP:9879/?k=...` with a certificate valid for its LAN IP. Both phones
+must trust the generated CA; `ca.der` is the Android install format. If Android
+TLS is omitted, the second port stays plain HTTP as before. The Android app
+still pairs by UDP QR and is unaffected.
+
+### Wi-Fi setup QR
+
+A phone must join the PC's Wi-Fi before either pad QR can work. The console
+receiver accepts `--wifi-qr` to print one extra QR for the active network; the
+Rust and Python desktop panels offer **Wi-Fi setup** / **Save Wi-Fi QR** in the
+Pairing tab. Detection reads the current SSID and saved password with `nmcli`
+on Linux or `netsh wlan` on Windows, without changing connections or prompting.
+Reading a saved PSK can require local admin/polkit approval; if it is not
+available the UI says so instead of guessing.
+
+Scan the Wi-Fi QR first and approve the phone's join prompt, then scan the app
+or browser QR. A single QR cannot reliably join Wi-Fi *and* open a URL on stock
+phone cameras. The Wi-Fi QR payload follows ZXing's
+`WIFI:T:WPA;S=...;P=...;;` format (or `T:nopass` for an open network), with
+`\`, `;`, `,`, `:` and `"` escaped. **It contains the plaintext password**: the
+console never echoes it, saved PNGs are owner-only on POSIX, and the GUI hides
+it from the link field and clipboard. Enterprise Wi-Fi has no shareable key and
+is skipped. Treat the saved image like a password.
 
 ## The pad
 
@@ -124,21 +190,22 @@ Tap the status pill to open **CONTROL CENTRE**:
   takes P1; if P1 swaps, the new P1 player becomes host. While the party is
   locked, guests cannot move or swap seats, but they keep sending input and a
   new guest can still take a free pad. The lock is released if the host leaves.
-- **Appearance** — the nine themes (Neon, Midnight, Violet, Crimson, Solar,
-  Retro, Arctic, Mono, AMOLED) with a cross-fade when switching, PlayStation or
-  Xbox face-button labels, an **Animated buttons** toggle and the **FULL
-  SCREEN** toggle. **AMOLED** uses a true-black background so OLED panels can
-  switch those pixels off; LCDs see no battery saving.
+- **Appearance** — the same ten themes as Android (Midnight Black, Cyberpunk,
+  Arctic, AMOLED, Racing Red, Xbox, PlayStation, Minimal, Retro Arcade and
+  Stealth), with a cross-fade when switching, PlayStation or Xbox face-button
+  labels, an **Animated buttons** toggle and the **FULL SCREEN** toggle.
+  **AMOLED** uses a true-black background so OLED panels can switch those
+  pixels off; LCDs see no battery saving.
 - **Controls** — stick deadzone, stick curve, vibration on/off, a separate
   **Vibration from games** switch, strength, and the input-rate mode.
 - **Layouts** — customize the pad and save named arrangements (see below).
 - **PC screen** — an in-page preview of the PC screen (see below).
 
 Every theme also has its own one-shot press animation, drawn on the pad and
-echoed by the settings buttons: Neon pulses, Midnight waves, Violet halos,
-Crimson shocks, Solar bursts, Retro steps, Arctic ripples, Mono draws a
-line and AMOLED snaps a single hairline `void` ring. **APPEARANCE → Animated
-buttons** turns them off; it starts off when the
+echoed by the settings buttons: Midnight waves, Cyberpunk shocks, Arctic
+ripples, AMOLED snaps a single hairline `void` ring, Racing Red bursts, Xbox
+halos, PlayStation waves, Minimal draws a line, Retro Arcade steps and Stealth
+pulses. **APPEARANCE → Animated buttons** turns them off; it starts off when the
 browser reports `prefers-reduced-motion: reduce`. Motion only advances while a
 press is settling, so an idle pad still draws nothing.
 
@@ -227,18 +294,38 @@ it also silences the iOS sound-cue fallback.
 | --- | --- |
 | *(default)* | Browser pad enabled on control port + 2. |
 | `--web-port 8080` | Use a different TCP port. |
+| `--web-plain-port 9879` | Second browser pad port (default `web port + 1` with TLS; `0` disables it). |
+| `--web-android-tls-cert cert.pem --web-android-tls-key key.pem` | Serve the Android pad on the second port over HTTPS with its own certificate. |
 | `--web-key mysecret` | Use a fixed pairing key instead of a random one. |
+| `--web-tls-cert cert.pem --web-tls-key key.pem` | Serve the pad over HTTPS/WSS and enable the iOS offline shell. Both flags are required. |
+| `--wifi-qr` | Also print a Wi-Fi setup QR for the PC's active network (contains the password). |
 | `--no-web` | Do not start the browser pad at all. |
 | `--no-video` | Keep the pad but disable the PC screen stream (and preview). |
 
-The first run on Windows adds an inbound firewall rule for the web port, the
-same way it does for the phone ports. If the rule is missing, the page will not
-load; the console prints the exact `netsh` command to fix it.
+The first run on Windows adds inbound firewall rules for both browser pad ports,
+the same way it does for the phone ports. If a custom second port is used, pass
+`-WebPlainPort` to `allow_firewall.ps1` (or open the port manually). Linux's
+installer opens TCP `9879` too. If a rule is missing, the page will not load;
+the console prints the exact `netsh` command to fix it.
+
+A local test certificate can be made with OpenSSL, replacing the IP with your
+PC's LAN address:
+
+```
+openssl req -x509 -newkey rsa:2048 -nodes -keyout web.key -out web.crt \
+  -days 365 -subj "/CN=192.168.1.20" \
+  -addext "subjectAltName=IP:192.168.1.20"
+```
+
+For iOS Service Workers, trust the issuing CA on the phone; a self-signed leaf
+certificate alone is often not enough. Do not reuse this example for a public
+server — the pad is still intended for the local network only.
 
 ## Security
 
 - The page and both WebSockets (`/ws` for control, `/screen` for the preview)
-  require the per-run key in the URL.
+  require the per-run key in the URL. With TLS enabled they use HTTPS/WSS;
+  without it they use plain LAN HTTP/WS.
 - WebSocket upgrades are rejected when the browser's `Origin` does not match the
   page's host, so a malicious website open in another tab cannot silently drive
   the pad or read the screen preview.
@@ -261,6 +348,7 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 | Symptom | Fix |
 | --- | --- |
 | Page does not load | Check the URL's IP and port, confirm the device is on the same Wi-Fi, and allow TCP 9878 through the firewall. If the link stopped working after the PC joined a different network, the IP changed: the console prints `Network changed` with the new `Web pad` URL (and rewrites the QR images) within about ten seconds, so use that one or rescan the code. |
+| Home Screen pad stopped after the PC moved networks | The saved URL still has the old IP. Use the `.local` link printed by the Rust receiver and add that to Home Screen once; with `--web-key-file` only the address changes. If the console says mDNS is unavailable, reserve a static DHCP IP or use `--web-mdns-name` with a resolvable hostname. |
 | `Pairing link is not valid` | The server restarted (new random key) or the `?k=` part was dropped. Copy the current URL or rescan the web QR. |
 | Page loads but the dot stays red | The WebSocket is blocked. Some guest / AP-isolation Wi-Fi networks block device-to-device traffic; use a normal network or USB tethering. |
 | No controller appears | All `--max-phones` slots are busy. Disconnect an idle phone or raise the limit (maximum eight). |
@@ -269,10 +357,12 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 | Controls feel delayed | Prefer 5 GHz Wi-Fi and close background downloads. Try TURBO, and keep the tab in the foreground. |
 | Theme or layout did not persist | Private/incognito windows may block `localStorage`; the session still works. |
 | No vibration on iPhone | Safari has no Vibration API; the sound-cue fallback plays a quiet tone instead. On Android, check that the browser is allowed to vibrate. |
-| Home Screen shortcut shows `401` after a server restart | The saved URL contains the old per-run key. Start the server with `--web-key-file` (or a fixed `--web-key`), then add the page to Home Screen again from the new QR. |
+| Home Screen shortcut shows `401` after a server restart | The saved URL contains an old explicit `?k=`. Start the server with `--web-key-file` (or a fixed `--web-key`), then add the page to Home Screen again from the new QR. A shortcut created without a query string uses the browser's cached key; clear site data if that key is stale. |
 | Pad stays CONNECTING after the iPhone wakes | It reconnects on wake and when Wi-Fi returns; otherwise tap **RECONNECT**, or disable Auto-Lock while playing. |
 | iPhone opens the pad in Safari instead of full screen | iOS Safari has no Fullscreen API. Add the page to the Home Screen; it then opens as a standalone pad. |
-| No gyro aim on iPhone | Gyro is Android-app-only. iOS sensor access needs an HTTPS secure context, which this LAN server does not provide. |
+| No gyro aim on iPhone | Gyro is Android-app-only. iOS sensor access needs a secure context, but the browser pad never requests motion permission. |
+| Home Screen icon will not open while the PC is off | The offline shell needs HTTPS with a certificate the iPhone trusts. Enable `--web-tls-cert` / `--web-tls-key`, trust the issuing CA, then re-add the page to Home Screen from the HTTPS QR. |
+| Android Chrome says "invalid certificate" | Trust `ca.der` under **Settings → Security → Encryption & credentials → Install a certificate → CA certificate**, then use the printed `https://PC-IP:9879/?k=...` Android link. The Android app uses UDP and is unaffected. |
 | Preview or dragging misbehaves on an old iPhone | iOS 13+ is the supported floor. Older versions get a basic touch pad, but Pointer Events for preview dragging and iOS 13+ layout behaviour are not available. |
 | Preview says `SCREEN OFF` | The server's screen stream is disabled (`--no-video`), still starting, or unavailable on this platform. The rest of the pad keeps working. |
 | Preview keeps retrying | Only a few viewers can share the stream; close other phones/tabs or restart the screen stream. |

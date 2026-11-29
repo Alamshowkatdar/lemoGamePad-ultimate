@@ -13,7 +13,7 @@ by **Alam showkat**
 
 [**Website & downloads →**](https://alamshowkatdar.github.io/lemoGamePad-ultimate/) · [Download the latest release →](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) · [Report an issue](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/issues)
 
-**App source version:** 2.2.7. Download the signed APK and the Windows/Linux server from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.7** APK and receiver together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
+**App source version:** 2.2.8. Download the signed APK and the Windows/Linux server from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.8** APK and receiver together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
 
 ---
 
@@ -84,6 +84,26 @@ changed. From a source checkout, run `pc/gui.sh` after
 `pc/linux/install-linux.sh`; add `--manual-start` to open the panel without
 starting the server. `pc/desktop_gui.py` is the earlier Python/Tk reference and
 is not part of the shipped binaries.
+
+### New in 2.2.8
+
+- **Browser pad matches the Android Control Centre.** Compact six-tab header,
+  per-card help, Battery saver, Connection Doctor and the same ten themes with
+  preview before applying. Browser-only layout sharing and screen preview stay.
+- **The pad stays visible without the PC.** A top pill reports the link state
+  and offers **RECONNECT**; the controls are never replaced by an error page.
+  A first-run note explains what changed in the new Control Centre.
+- **Separate HTTPS pads for iOS and Android.** iOS keeps `9878` with
+  `--web-tls-cert` / `--web-tls-key`; Android gets `9879` with
+  `--web-android-tls-cert` / `--web-android-tls-key`. Both certificates come
+  from the same generated CA. A trusted certificate also lets the iPhone Home
+  Screen icon open a cached offline pad.
+- **Home Screen links follow IP changes.** The Rust receiver prints and QRs a
+  stable `<PC name>.local` pad URL via mDNS; change it in Settings or with
+  `--web-mdns-name`, or use `--no-mdns` for the old IP-only link.
+- **Wi-Fi setup QR.** The Pairing tab and console can show a QR for the PC's
+  current Wi-Fi, so the phone joins the right network before the pad QR. The
+  code contains the Wi-Fi password; treat saved copies as sensitive.
 
 ### New in 2.2.7
 
@@ -367,8 +387,8 @@ is not part of the shipped binaries.
 
 ### Highlights from 1.6.4
 
-- **Browser pad rebuilt to match the Android app** — the page now has the same
-  nine themes, PS/Xbox face labels, settings sheet, player-slot chips, status
+- **Browser pad rebuilt to match the Android app** — the page then had the same
+  nine themes (ten today), PS/Xbox face labels, settings sheet, player-slot chips, status
   and latency graph, layout editing with named saved arrangements, and the PC
   screen preview. The pad is drawn on one canvas with the same geometry,
   spring-press animation and theme cross-fade as `GamepadView`.
@@ -452,16 +472,15 @@ http://192.168.1.20:9878/?k=<pairing-key>
 - Works on phones, tablets and laptops — anything with a modern browser,
   including Safari on iPhone (iOS 13+ recommended). On iPhone, add the page to
   the Home Screen to launch it full-screen without Safari's bars, and use
-  `--web-key-file` so the shortcut survives server restarts; see
-  [Browser pad](docs/WEB.md#iphone-and-safari).
+  `--web-key-file` so the shortcut survives server restarts. An in-app card
+  explains the gesture; HTTPS with a trusted certificate also enables an
+  offline cached pad; see [Browser pad](docs/WEB.md#iphone-and-safari).
 - Touch sticks, D-pad, face buttons, shoulders and triggers; multi-touch.
-- Nine browser themes and ten Android palettes, PS/Xbox face labels, stick
-  deadzone/curve, vibration strength and ECO/STANDARD/TURBO input-rate modes,
-  all in the settings sheet. Each palette has its own animated press ripple.
-  The browser pad keeps a pinned quick dock and category rail with scroll
-  memory; the Android sheet uses one six-chip tab row and starts near the top.
-  Wide browser windows get two columns, phones one roomy column, and **DENSE**
-  hides the longer notes when you want a denser view.
+- The same ten Android palettes, PS/Xbox face labels, stick deadzone/curve,
+  vibration strength and ECO/STANDARD/TURBO input-rate modes, all in a compact
+  six-tab Control Centre with per-card help and theme preview. Wide browser
+  windows get two columns, phones one roomy column, and **DENSE** hides the
+  longer notes when you want a denser view.
 - Player-slot chips (AUTO or P1–P8), a live status pill and latency graph, and
   CONNECT / RECONNECT / DISCONNECT. The player on P1 gets **LOCK PARTY**; if P1
   swaps, the new P1 player becomes host. Every other tab sees its seat frozen
@@ -482,7 +501,10 @@ http://192.168.1.20:9878/?k=<pairing-key>
   fonts, analytics or accounts.
 - Each run gets a random pairing key; the page and WebSockets reject requests
   without it. Use `--web-key` to pin one, `--web-key-file` to reuse one across
-  restarts, `--web-port` to move the port, or `--no-web` to turn the feature off.
+  restarts, `--web-port` to move the port, `--web-tls-cert` / `--web-tls-key`
+  for iOS HTTPS/WSS and offline launch, `--web-android-tls-cert` /
+  `--web-android-tls-key` for the separate Android HTTPS pad, `--wifi-qr` to
+  print a Wi-Fi join QR, or `--no-web` to turn the feature off.
 
 See [Browser pad](docs/WEB.md) for controls and troubleshooting.
 
@@ -515,4 +537,4 @@ licenses are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.7
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.8

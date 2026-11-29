@@ -50,90 +50,112 @@
   );
 
   // ------------------------------------------------------------------ themes
+  // Keep this catalogue in step with `Themes` in Android/Theme.kt. Old browser
+  // ids are mapped below so a saved palette still opens as the same-looking
+  // theme after the Android catalogue was refreshed.
   const THEMES = [
     {
-      id: "neon", name: "Neon", dark: true,
-      motion: "pulse",
-      bgTop: "#0f1a14", bgMid: "#070c09", bgBottom: "#030504",
-      surface: "#0e1712", surfaceAlt: "#16251d",
-      text: "#e9fbf1", textDim: "#b9cfc2", muted: "#6f8579",
-      accent: "#3ef08c", accent2: "#2ed9c3", ok: "#3ef08c", warn: "#ffc46b",
-      cross: "#52f2a2", circle: "#5fe3ff", square: "#bcff6e", triangle: "#8cffd6",
+      id: "midnight", name: "Midnight Black", dark: true, motion: "wave",
+      bgTop: "#101A2B", bgMid: "#0A1120", bgBottom: "#05080F",
+      surface: "#101A29", surfaceAlt: "#172741",
+      text: "#E8EEF9", textDim: "#C3CEDF", muted: "#7E8CA3",
+      accent: "#4EA8FF", accent2: "#7C6CFF", ok: "#45DFA5", warn: "#FFC46B",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 1, shadow: 1, tracking: 1, backdrop: "glow",
+      mood: "Deep blue glass with a quiet key light.",
     },
     {
-      id: "midnight", name: "Midnight", dark: true,
-      motion: "wave",
-      bgTop: "#101a2b", bgMid: "#0a1120", bgBottom: "#05080f",
-      surface: "#101a29", surfaceAlt: "#172741",
-      text: "#e8eef9", textDim: "#c3cedf", muted: "#7e8ca3",
-      accent: "#4ea8ff", accent2: "#7c6cff", ok: "#45dfa5", warn: "#ffc46b",
-      cross: "#5b9bff", circle: "#ff5c72", square: "#ff7bc4", triangle: "#45dfa5",
+      id: "cyberpunk", name: "Cyberpunk", dark: true, motion: "shock",
+      bgTop: "#140628", bgMid: "#0B0320", bgBottom: "#04010D",
+      surface: "#150B2C", surfaceAlt: "#251148",
+      text: "#F5EAFF", textDim: "#D4BDF0", muted: "#8D74AD",
+      accent: "#FF3BD6", accent2: "#38E8FF", ok: "#4CFFB0", warn: "#FFE14D",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 1.35, shadow: 1.35, tracking: 1.12, backdrop: "grid",
+      mood: "Neon pink and cyan over a midnight grid.",
     },
     {
-      id: "violet", name: "Violet", dark: true,
-      motion: "halo",
-      bgTop: "#150f22", bgMid: "#0c0814", bgBottom: "#05040a",
-      surface: "#171126", surfaceAlt: "#241a3a",
-      text: "#f0eaff", textDim: "#cfc4ea", muted: "#8b7fa8",
-      accent: "#b18cff", accent2: "#ff7bd5", ok: "#6ef0c8", warn: "#ffcf7a",
-      cross: "#9e7bff", circle: "#ff6fae", square: "#6ee7ff", triangle: "#7cffc4",
+      id: "arctic", name: "Arctic", dark: false, motion: "ripple",
+      bgTop: "#F4F9FD", bgMid: "#E4EDF5", bgBottom: "#CCDAE7",
+      surface: "#FFFFFF", surfaceAlt: "#EAF2F9",
+      text: "#16202B", textDim: "#3E4C5C", muted: "#6C7C8C",
+      accent: "#0E9F8F", accent2: "#2C7BE5", ok: "#0E9F63", warn: "#C77A12",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 0.8, shadow: 0.65, tracking: 1.08, backdrop: "frost",
+      mood: "Frosted glass, icy blue and soft daylight.",
     },
     {
-      id: "crimson", name: "Crimson", dark: true,
-      motion: "shock",
-      bgTop: "#1a0b0e", bgMid: "#100608", bgBottom: "#060203",
-      surface: "#1b1013", surfaceAlt: "#2c181d",
-      text: "#ffedef", textDim: "#e3bfc4", muted: "#a3808a",
-      accent: "#ff4d67", accent2: "#ff9b4d", ok: "#57e3a0", warn: "#ffc46b",
-      cross: "#ff6b7f", circle: "#ff9b4d", square: "#ff7bc4", triangle: "#ffd166",
-    },
-    {
-      id: "solar", name: "Solar", dark: true,
-      motion: "burst",
-      bgTop: "#1c1207", bgMid: "#100a04", bgBottom: "#070302",
-      surface: "#1b1209", surfaceAlt: "#2a1c0f",
-      text: "#fff3e4", textDim: "#ead4b8", muted: "#a38b70",
-      accent: "#ffb43e", accent2: "#ff7a3d", ok: "#6fe3b0", warn: "#ffd166",
-      cross: "#ffc24b", circle: "#ff7a55", square: "#ffd07a", triangle: "#8be28f",
-    },
-    {
-      id: "retro", name: "Retro", dark: true,
-      motion: "step",
-      bgTop: "#20242a", bgMid: "#16191e", bgBottom: "#0b0d10",
-      surface: "#2a2f36", surfaceAlt: "#363c45",
-      text: "#e9edf2", textDim: "#c0c8d2", muted: "#8a94a0",
-      accent: "#c7d2e3", accent2: "#6f8fbf", ok: "#45dfa5", warn: "#ffc46b",
-      cross: "#5b9bff", circle: "#ff5c72", square: "#ff7bc4", triangle: "#45dfa5",
-    },
-    {
-      id: "arctic", name: "Arctic", dark: false,
-      motion: "ripple",
-      bgTop: "#f2f7fc", bgMid: "#e2eaf3", bgBottom: "#cbd8e5",
-      surface: "#ffffff", surfaceAlt: "#eaf1f8",
-      text: "#16202b", textDim: "#3e4c5c", muted: "#6c7c8c",
-      accent: "#0e9f63", accent2: "#2c7be5", ok: "#0e9f63", warn: "#c77a12",
-      cross: "#1e7fe0", circle: "#d93f55", square: "#b85ac9", triangle: "#0e9f63",
-    },
-    {
-      id: "mono", name: "Mono", dark: true,
-      motion: "line",
-      bgTop: "#141414", bgMid: "#0b0b0b", bgBottom: "#030303",
-      surface: "#121212", surfaceAlt: "#212121",
-      text: "#f5f5f5", textDim: "#d0d0d0", muted: "#8a8a8a",
-      accent: "#ededed", accent2: "#9e9e9e", ok: "#8be28f", warn: "#ffc46b",
-      cross: "#ededed", circle: "#bfbfbf", square: "#9e9e9e", triangle: "#dcdcdc",
-    },
-    {
-      // OLED panels switch pixels fully off, so a true-black background uses
-      // less power than the near-black palettes. LCDs see no saving.
-      id: "amoled", name: "AMOLED", dark: true,
-      motion: "void",
+      // True black pixels save power on OLED panels; LCDs see no saving.
+      id: "amoled", name: "AMOLED", dark: true, motion: "void",
       pitchBlack: true, glow: 0,
       bgTop: "#000000", bgMid: "#000000", bgBottom: "#000000",
-      surface: "#050505", surfaceAlt: "#0d0d0d",
-      text: "#f5f7fa", textDim: "#c2c8d0", muted: "#707880",
-      accent: "#ffb52e", accent2: "#ff5b45", ok: "#7dffb0", warn: "#ffd166",
-      cross: "#ff6b5a", circle: "#ff9f43", square: "#ffd166", triangle: "#8dffc0",
+      surface: "#040404", surfaceAlt: "#0C0C0C",
+      text: "#F5F7FA", textDim: "#C2C8D0", muted: "#707880",
+      accent: "#FFB52E", accent2: "#FF5B45", ok: "#7DFFB0", warn: "#FFD166",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 0.9, shadow: 0, tracking: 1.05, backdrop: "none",
+      mood: "True black pixels with a single warm accent.",
+    },
+    {
+      id: "racingred", name: "Racing Red", dark: true, motion: "burst",
+      bgTop: "#1B1B1E", bgMid: "#111114", bgBottom: "#070708",
+      surface: "#17181B", surfaceAlt: "#24262A",
+      text: "#FFF2F3", textDim: "#E3C3C6", muted: "#A08084",
+      accent: "#FF2D3D", accent2: "#FF8A1F", ok: "#5CE39A", warn: "#FFC857",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 1.15, shadow: 1.2, tracking: 1.04, backdrop: "speed",
+      mood: "Carbon fibre, telemetry red and a fast horizon.",
+    },
+    {
+      id: "xbox", name: "Xbox", dark: true, motion: "halo",
+      bgTop: "#0C1A10", bgMid: "#08120B", bgBottom: "#040805",
+      surface: "#0F1C12", surfaceAlt: "#1A2E1E",
+      text: "#F1FBEF", textDim: "#C7E0C4", muted: "#7F9C7E",
+      accent: "#7CDB2F", accent2: "#107C10", ok: "#7CDB2F", warn: "#FFC857",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 1.05, shadow: 1.15, tracking: 1, backdrop: "glow",
+      mood: "Xbox green, dark carbon and a soft central light.",
+    },
+    {
+      id: "playstation", name: "PlayStation", dark: true, motion: "wave",
+      bgTop: "#111B3A", bgMid: "#0A1128", bgBottom: "#040713",
+      surface: "#0F1730", surfaceAlt: "#1A2648",
+      text: "#F2F6FF", textDim: "#C3D0EA", muted: "#7E8FB3",
+      accent: "#4C8DFF", accent2: "#B6C9FF", ok: "#4FD8A4", warn: "#FFC857",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 1.05, shadow: 1.1, tracking: 1.06, backdrop: "glow",
+      mood: "PlayStation blue, white type and a deep navy field.",
+    },
+    {
+      id: "minimal", name: "Minimal", dark: false, motion: "line",
+      bgTop: "#F7F8FA", bgMid: "#EFF1F4", bgBottom: "#E3E6EB",
+      surface: "#FFFFFF", surfaceAlt: "#F2F4F7",
+      text: "#15171C", textDim: "#3C414B", muted: "#7A8291",
+      accent: "#2B6CF6", accent2: "#15171C", ok: "#14935C", warn: "#B8730A",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 0.8, shadow: 0.5, tracking: 1.02, backdrop: "none",
+      mood: "Paper white, one blue accent and no distractions.",
+    },
+    {
+      id: "retroarcade", name: "Retro Arcade", dark: true, motion: "step",
+      bgTop: "#1D0B33", bgMid: "#120722", bgBottom: "#070310",
+      surface: "#1D0F35", surfaceAlt: "#2E1A52",
+      text: "#FFF4DA", textDim: "#E6D3AE", muted: "#A08BB5",
+      accent: "#FFD23F", accent2: "#FF4FD8", ok: "#6BFFB8", warn: "#FFB347",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 1.25, shadow: 1.1, tracking: 1.16, backdrop: "scan",
+      mood: "Cabinet purple, coin-op yellow and CRT scanlines.",
+    },
+    {
+      id: "stealth", name: "Stealth", dark: true, motion: "pulse",
+      glow: 0.45,
+      bgTop: "#1A1D21", bgMid: "#101215", bgBottom: "#070809",
+      surface: "#141619", surfaceAlt: "#1F2328",
+      text: "#DDE2E8", textDim: "#B2BAC4", muted: "#6F7782",
+      accent: "#8FA3B8", accent2: "#5A697A", ok: "#6FE3B0", warn: "#D9B26B",
+      cross: "#4C8DFF", circle: "#E5484D", square: "#E77FB3", triangle: "#3DBE7A",
+      border: 0.9, shadow: 0.8, tracking: 1.02, backdrop: "none",
+      mood: "Graphite, low light and no wasted colour.",
     },
   ];
   // One press animation per palette. The style is drawn on the pad, while the
@@ -159,10 +181,25 @@
     "text", "textDim", "muted", "accent", "accent2", "ok", "warn",
     "cross", "circle", "square", "triangle",
   ];
-  const NEON = THEMES[0];
+  const MIDNIGHT = THEMES[0];
+  // Older Android/browser builds shipped these ids. Map them to the current
+  // palettes so a saved preference keeps its look instead of falling back.
+  const LEGACY_THEMES = {
+    neon: "cyberpunk",
+    violet: "cyberpunk",
+    crimson: "racingred",
+    solar: "retroarcade",
+    retro: "retroarcade",
+    mono: "minimal",
+  };
+
+  function canonicalThemeId(id) {
+    const mapped = LEGACY_THEMES[id] || id;
+    return THEMES.some((theme) => theme.id === mapped) ? mapped : MIDNIGHT.id;
+  }
 
   function themeById(id) {
-    return THEMES.find((theme) => theme.id === id) || NEON;
+    return THEMES.find((theme) => theme.id === canonicalThemeId(id)) || MIDNIGHT;
   }
 
   // ------------------------------------------------------------------ colour
@@ -210,6 +247,11 @@
       motion: t < 0.5 ? a.motion : b.motion,
       pitchBlack: t < 0.5 ? !!a.pitchBlack : !!b.pitchBlack,
       glow: (a.glow ?? 1) + ((b.glow ?? 1) - (a.glow ?? 1)) * t,
+      border: (a.border ?? 1) + ((b.border ?? 1) - (a.border ?? 1)) * t,
+      shadow: (a.shadow ?? 1) + ((b.shadow ?? 1) - (a.shadow ?? 1)) * t,
+      tracking: (a.tracking ?? 1) + ((b.tracking ?? 1) - (a.tracking ?? 1)) * t,
+      backdrop: t < 0.5 ? (a.backdrop || "glow") : (b.backdrop || "glow"),
+      mood: t < 0.5 ? (a.mood || "") : (b.mood || ""),
     };
     for (const key of THEME_KEYS) out[key] = blendHex(a[key], b[key], t);
     return out;
@@ -239,6 +281,10 @@
     sheetGroup: "lmgb.sheetGroup",
     sheetScroll: "lmgb.sheetScroll",
     dense: "lmgb.dense",
+    batterySaver: "lmgb.batterySaver",
+    uiNote: "lmgb.uiNote",
+    iosHome: "lmgb.iosHome",
+    pairKey: "lmgb.pairKey",
   };
 
   function readPref(key, fallback) {
@@ -278,11 +324,18 @@
 
   // The PC prints a second browser QR with &auto=1 for guests. It only changes
   // this tab's in-memory seat request; the stored preference is left alone.
+  // The key is also cached so a saved Home Screen icon (whose start_url has no
+  // query string) can still open the pad when the PC is offline.
   const JOIN_PARAMS = new URLSearchParams(location.search);
   const AUTO_JOIN = JOIN_PARAMS.get("auto") === "1";
+  const URL_KEY = JOIN_PARAMS.get("k") || "";
+  const PAIR_KEY = /^[A-Za-z0-9_-]{8,64}$/.test(URL_KEY)
+    ? URL_KEY
+    : readPref(PREF.pairKey, "");
+  if (URL_KEY && URL_KEY === PAIR_KEY) savePref(PREF.pairKey, PAIR_KEY);
 
   const prefs = {
-    theme: themeById(readPref(PREF.theme, NEON.id)).id,
+    theme: themeById(readPref(PREF.theme, MIDNIGHT.id)).id,
     faces: readPref(PREF.faces, "ps") === "xbox" ? "xbox" : "ps",
     deadzone: Math.max(0, Math.min(40, readNumber(PREF.deadzone, 12))),
     curve: Math.max(0, Math.min(100, readNumber(PREF.curve, 0))),
@@ -302,6 +355,8 @@
     screenY: readNumber(PREF.screenY, 0.3),
     sheetGroup: Math.max(0, Math.min(4, readNumber(PREF.sheetGroup, 0))),
     dense: readBool(PREF.dense, false),
+    batterySaver: readBool(PREF.batterySaver, false),
+    iosHome: readBool(PREF.iosHome, false),
   };
 
   function savePref(key, value) {
@@ -361,7 +416,9 @@
       "--surface-sheet": sheet,
       "--surface-alt-sheet": alpha(theme.surfaceAlt, theme.dark ? 0.96 : 0.98),
       "--card-bg": card,
-      "--card-line": alpha(theme.accent, theme.dark ? 0.16 : 0.24),
+      "--card-line": alpha(theme.accent, (theme.dark ? 0.16 : 0.24) * (theme.border ?? 1)),
+      "--card-shadow": alpha(theme.accent, (theme.dark ? 0.12 : 0.16) * (theme.shadow ?? 1)),
+      "--tracking-scale": String(theme.tracking ?? 1),
       "--line": line,
       "--line-strong": lineStrong,
       "--text-soft": alpha(theme.text, 0.14),
@@ -599,7 +656,7 @@
 
   function drawWatermark() {
     const size = H * 0.0132;
-    const tracking = size * 0.18;
+    const tracking = size * 0.18 * (themeNow.tracking ?? 1);
     const width = trackedWidth(BRAND_MARK, size, tracking, true);
     drawTracked(BRAND_MARK, W * 0.018 + width / 2, H - size * 1.7, size, alpha(themeNow.muted, 0.59), tracking, true);
   }
@@ -1191,6 +1248,62 @@
     );
   }
 
+  // Mirrors GamepadView.drawBackdrop() in the Android app: static, cheap
+  // decoration selected by the palette, with no particles to animate.
+  function drawBackdrop() {
+    const style = themeNow.backdrop;
+    if (!style || style === "none" || style === "glow") return;
+    ctx.save();
+    if (style === "grid") {
+      const step = H * 0.13;
+      ctx.strokeStyle = alpha(themeNow.accent, 13 / 255);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = W * 0.06; x < W; x += step) {
+        ctx.moveTo(x, H * 0.10);
+        ctx.lineTo(x, H * 0.94);
+      }
+      for (let y = H * 0.12; y < H * 0.94; y += step) {
+        ctx.moveTo(W * 0.02, y);
+        ctx.lineTo(W * 0.98, y);
+      }
+      ctx.stroke();
+    } else if (style === "scan") {
+      ctx.strokeStyle = alpha(themeNow.text, 8 / 255);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let y = 0; y < H; y += 6) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+      }
+      ctx.stroke();
+    } else if (style === "speed") {
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 7; i++) {
+        const y = H * (0.22 + i * 0.108);
+        const left = W * (0.04 + (i % 3) * 0.03);
+        const len = W * (0.10 + (i % 4) * 0.035);
+        ctx.strokeStyle = alpha(
+          i % 2 === 0 ? themeNow.accent : themeNow.accent2,
+          (15 + (i % 3) * 5) / 255,
+        );
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + len, y);
+        ctx.moveTo(W - left, y);
+        ctx.lineTo(W - left - len, y);
+        ctx.stroke();
+      }
+    } else if (style === "frost") {
+      const frost = ctx.createLinearGradient(0, 0, W * 0.9, H * 0.85);
+      frost.addColorStop(0, "rgba(255,255,255,0.18)");
+      frost.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = frost;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.restore();
+  }
+
   function render() {
     if (W <= 0 || H <= 0) return;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1213,6 +1326,7 @@
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, W, H);
     }
+    drawBackdrop();
 
     const entryAlpha = enterT < 1 ? 1 - Math.pow(1 - enterT, 3) : 1;
     ctx.save();
@@ -2055,7 +2169,7 @@
   });
 
   // ------------------------------------------------------------------ network
-  const VERSION = "2.2.7";
+  const VERSION = "2.2.8";
   let socket = null;
   let connected = false;
   let manualOffline = false;
@@ -2088,12 +2202,22 @@
   let lastAskId = 0;
   let lastSwapResultId = 0;
 
+  // Home Screen URLs may have no query string, so both the page probe and the
+  // WebSocket use the cached key when the URL does not carry one.
+  function pageUrl(path = location.pathname) {
+    const params = new URLSearchParams(location.search);
+    if (!params.get("k") && PAIR_KEY) params.set("k", PAIR_KEY);
+    const query = params.toString();
+    return `${path}${query ? `?${query}` : ""}`;
+  }
+
   function socketUrl(path) {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${scheme}//${location.host}${path}${location.search}`;
+    return `${scheme}//${location.host}${pageUrl(path)}`;
   }
 
   function updateStatus() {
+    syncOfflineBanner();
     if (!connected) {
       if (manualOffline) setStatus("OFFLINE", STATUS_IDLE);
       else if (linkStale) setStatus("LINK EXPIRED \u2014 RESCAN QR", STATUS_WARN);
@@ -2131,6 +2255,7 @@
     ws.addEventListener("open", () => {
       if (ws !== socket) return;
       connected = true;
+      everConnected = true;
       linkStale = false;
       retry = 0;
       lastSnapshot = "";
@@ -2273,7 +2398,9 @@
   function checkPairingLink() {
     if (manualOffline || connected || linkCheckPending) return;
     linkCheckPending = true;
-    fetch(location.pathname + location.search, { cache: "no-store" })
+    // A custom header lets the Service Worker send this probe to the network;
+    // cache: "no-store" alone does not bypass a Service Worker.
+    fetch(pageUrl(), { cache: "no-store", headers: { "x-lmgb-probe": "1" } })
       .then((response) => {
         if (response.status === 401 && !connected) {
           linkStale = true;
@@ -2299,7 +2426,9 @@
     }
   }
 
-  window.addEventListener("pageshow", () => {
+  window.addEventListener("pageshow", (event) => {
+    // pagehide marks the tab offline; a BFCache restore is still a live page.
+    if (event.persisted) manualOffline = false;
     wakeSocket();
     remeasureSoon();
   });
@@ -2449,12 +2578,90 @@
   let sheetOpen = false;
   let sheetCloseTimer = 0;
 
+  // Same card guidance as the Android Control Centre, written for the browser
+  // pad so a phone user gets the same explanation for every control.
+  const CARD_HELP = {
+    status: ["CONNECTION STATUS",
+      "The pill on the pad opens this panel. CONNECTED means the PC is answering pings; LINKING means the QR key is set but no reply has arrived yet. The graph and stats show RTT, jitter and loss. Battery saver pauses those live stats while connection state and the buttons keep working."],
+    connection: ["CONNECTION",
+      "This page is served by the PC, so no network scan is needed. Open the QR link on a device on the same Wi-Fi. Browser input uses the WebSocket on the page port; the PC still relays it as the normal 17-button pad. Connection Doctor shows the current link, address and live RTT."],
+    controls: ["CONTROLS",
+      "Deadzone and curve shape the analog sticks. Haptic strength scales touch vibration; vibration from games can be switched off separately. ECO only sends input when something moves, STANDARD wakes on change, and TURBO sends continuously at about 60 Hz."],
+    appearance: ["APPEARANCE",
+      "The ten palettes match the Android catalogue. Tap a swatch to preview it, then APPLY THEME; CANCEL keeps the current pad. LOW/BALANCED/HIGH only change PC screen sharpness; smoothness is always prioritised."],
+    layouts: ["LAYOUTS",
+      "Named layouts are manual quick-switches. SHARE CODE gives Android the same text it turns into a QR, and IMPORT CODE reads it back. Every control's position, size and visibility is remembered in this browser."],
+    screen: ["PC SCREEN",
+      "The small window streams JPEG frames relayed by the PC. Dragging moves it; the close button only hides it, it does not disconnect input. LOW sends less data and HIGH is sharper; live FPS appears on the preview."],
+  };
+
+  // iOS Safari has no beforeinstallprompt event. A custom card gives the same
+  // guidance Android shows in-app, while the manifest/meta tags make the saved
+  // icon open standalone. The offline shell itself is a Service Worker, which
+  // Safari only allows on HTTPS — plain LAN http:// stays online-only.
+  const offlineBanner = $("#offline-banner");
+  const offlineLabel = $("#offline-label");
+  const iosHomeCard = $("#ios-home-card");
+  let everConnected = false;
+  let iosHomeShown = false;
+  let iosHomeTimer = 0;
+
+  function syncOfflineBanner() {
+    if (connected) {
+      offlineBanner.hidden = true;
+      return;
+    }
+    offlineLabel.textContent = !PAIR_KEY
+      ? "NO PAIRING KEY \u00b7 RESCAN QR"
+      : manualOffline
+        ? "DISCONNECTED \u00b7 PAD READY"
+        : linkStale
+          ? "LINK EXPIRED \u00b7 PAD READY"
+          : everConnected
+            ? "PC OFFLINE \u00b7 RECONNECTING"
+            : "WAITING FOR PC \u00b7 PAD READY";
+    offlineBanner.hidden = false;
+  }
+
+  function registerServiceWorker() {
+    if (location.protocol !== "https:" || !PAIR_KEY) return;
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .register(`sw.js?k=${encodeURIComponent(PAIR_KEY)}`, { scope: "./" })
+      .catch(() => {});
+  }
+
+  function dismissIosHome(remember) {
+    iosHomeCard.hidden = true;
+    clearTimeout(iosHomeTimer);
+    if (remember) {
+      prefs.iosHome = true;
+      savePref(PREF.iosHome, true);
+    }
+  }
+
+  function maybeShowIosHome() {
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios || navigator.standalone === true || prefs.iosHome || iosHomeShown) return;
+    iosHomeShown = true;
+    $("#ios-home-https").hidden = location.protocol === "https:";
+    iosHomeCard.hidden = false;
+    iosHomeTimer = setTimeout(() => dismissIosHome(false), 12000);
+  }
+
+  function showUiNote() {
+    if (readPref(PREF.uiNote, "") === "1") return;
+    $("#ui-note").hidden = false;
+    toast("New Control Centre \u2014 open the pad pill to see what changed.");
+  }
+
   // Control Centre navigation. Groups stay mounted (live controls keep their
   // callbacks); only visibility changes, and each group remembers its scroll.
   const sheetBody = $("#settings .sheet-body");
   const sheetGroups = Array.from(document.querySelectorAll(".sheet-group"));
-  const jumpButtons = Array.from(document.querySelectorAll("#sheet-jump button"));
+  const jumpButtons = Array.from(document.querySelectorAll("#sheet-jump button[data-group]"));
   const densityToggle = $("#density-toggle");
+  const batterySaverToggle = $("#battery-saver-toggle");
   const sheetScrollMemory = new Array(5).fill(0);
   let activeGroup = prefs.sheetGroup;
   try {
@@ -2477,6 +2684,77 @@
     densityToggle.textContent = prefs.dense ? "FULL" : "DENSE";
     densityToggle.classList.toggle("on", prefs.dense);
     densityToggle.setAttribute("aria-pressed", prefs.dense ? "true" : "false");
+  }
+
+  function syncBatterySaver() {
+    batterySaverToggle.textContent = prefs.batterySaver ? "ON" : "OFF";
+    batterySaverToggle.classList.toggle("on", prefs.batterySaver);
+    batterySaverToggle.setAttribute("aria-pressed", prefs.batterySaver ? "true" : "false");
+  }
+
+  function showCardHelp(key) {
+    const entry = CARD_HELP[key];
+    if (!entry) return;
+    showDialog({
+      eyebrow: "HELP",
+      title: entry[0],
+      message: entry[1],
+      ok: "GOT IT",
+      hideCancel: true,
+    });
+  }
+
+  function showHelpCentre() {
+    const message = Object.keys(CARD_HELP)
+      .map((key) => `${CARD_HELP[key][0]} — ${CARD_HELP[key][1]}`)
+      .join("\n\n");
+    showDialog({
+      eyebrow: "HELP",
+      title: "HELP & GUIDES",
+      message,
+      ok: "GOT IT",
+      hideCancel: true,
+    });
+  }
+
+  function showSetupGuide() {
+    quickJump(0, "card-connection");
+    showDialog({
+      eyebrow: "SETUP",
+      title: "CONNECT A PC",
+      message: CARD_HELP.connection[1]
+        + "\n\nThe PC prints the QR code in its window. Pair once; after that this page link keeps working while the receiver runs.",
+      ok: "GOT IT",
+      hideCancel: true,
+    });
+  }
+
+  function showConnectionDoctor() {
+    const state = connected
+      ? "CONNECTED"
+      : manualOffline
+        ? "OFFLINE"
+        : linkStale
+          ? "LINK EXPIRED"
+          : "LINKING";
+    const rtt = lastRtt >= 0 ? `${lastRtt} ms` : "no pong yet";
+    const samples = rttHistory.length;
+    const message = [
+      `LINK: ${state}`,
+      `PAGE: ${location.host}`,
+      `INPUT: ${socketUrl("/ws")}`,
+      `SERVER: ${serverName}`,
+      `SLOT: ${assignedSlot > 0 ? `P${assignedSlot}` : "unassigned"}`,
+      `RTT: ${rtt}  ·  ${samples} samples`,
+      `ALLOWED PADS: ${maxPlayers}`,
+    ].join("\n");
+    showDialog({
+      eyebrow: "DOCTOR",
+      title: "CONNECTION DOCTOR",
+      message,
+      ok: "CLOSE",
+      hideCancel: true,
+    });
   }
 
   function selectSheetGroup(index) {
@@ -2521,6 +2799,7 @@
     clearTimeout(sheetCloseTimer);
     sheetOpen = true;
     applyDense();
+    syncBatterySaver();
     selectSheetGroup(activeGroup);
     syncSheet();
     scrim.hidden = false;
@@ -2556,7 +2835,7 @@
     sheetSub.textContent = parts.join("  \u00b7  ");
     sheetDetail.textContent = `${serverName}\n${location.host}  \u00b7  browser pad  \u00b7  ${maxPlayers} pads`;
 
-    const showStats = connected && rttHistory.length > 0;
+    const showStats = connected && rttHistory.length > 0 && !prefs.batterySaver;
     latencyGraph.hidden = !showStats;
     latencyStats.hidden = !showStats;
     if (showStats) {
@@ -2855,6 +3134,13 @@
   }
 
   // ------------------------------------------------------------------ themes
+  const previewScrim = $("#theme-preview-scrim");
+  const themePreview = $("#theme-preview");
+  const previewTitle = $("#theme-preview-title");
+  const previewMood = $("#theme-preview-mood");
+  const previewFaces = Array.from(themePreview.querySelectorAll(".mock-face"));
+  let previewThemeId = null;
+
   function buildThemeGrid() {
     themeGrid.textContent = "";
     for (const theme of THEMES) {
@@ -2878,18 +3164,54 @@
       const name = document.createElement("span");
       name.className = "swatch-name";
       name.textContent = theme.name;
-      button.append(preview, name);
-      button.addEventListener("click", () => chooseTheme(theme.id));
+      const mood = document.createElement("span");
+      mood.className = "swatch-mood";
+      mood.textContent = theme.mood;
+      button.append(preview, name, mood);
+      button.addEventListener("click", () => previewTheme(theme.id));
       themeGrid.appendChild(button);
     }
     syncThemeGrid();
   }
 
-  function chooseTheme(id) {
-    setTheme(id);
-    syncThemeGrid();
-    dirty = true;
-    requestFrame();
+  function previewTheme(id) {
+    const theme = themeById(id);
+    previewThemeId = theme.id;
+    previewTitle.textContent = theme.name.toUpperCase();
+    previewMood.textContent = theme.mood || "";
+    const vars = {
+      "--preview-top": theme.bgTop,
+      "--preview-bottom": theme.bgBottom,
+      "--preview-surface": alpha(theme.surface, theme.dark ? 0.98 : 0.99),
+      "--preview-surface-alt": alpha(theme.surfaceAlt, 0.96),
+      "--preview-text": theme.text,
+      "--preview-muted": theme.muted,
+      "--preview-accent": theme.accent,
+      "--preview-accent-2": theme.accent2,
+      "--preview-line": alpha(theme.text, theme.dark ? 0.24 : 0.28),
+      "--preview-glow": alpha(theme.accent, 0.24 * (theme.glow ?? 1)),
+    };
+    for (const [key, value] of Object.entries(vars)) themePreview.style.setProperty(key, value);
+    [theme.triangle, theme.circle, theme.cross, theme.square].forEach((color, index) => {
+      if (previewFaces[index]) previewFaces[index].style.background = color;
+    });
+    previewScrim.hidden = false;
+    setTimeout(() => $("#theme-preview-apply").focus(), 40);
+  }
+
+  function closeThemePreview() {
+    previewScrim.hidden = true;
+    previewThemeId = null;
+  }
+
+  function applyThemePreview() {
+    if (previewThemeId) {
+      setTheme(previewThemeId);
+      syncThemeGrid();
+      dirty = true;
+      requestFrame();
+    }
+    closeThemePreview();
   }
 
   function syncThemeGrid() {
@@ -3817,22 +4139,33 @@
     jumpButtons.forEach((button) => {
       button.addEventListener("click", () => selectSheetGroup(Number(button.dataset.group)));
     });
-    for (const button of document.querySelectorAll("[data-quick]")) {
-      button.addEventListener("click", () => {
-        const action = button.dataset.quick;
-        if (action === "connect") {
-          connectBtn.click();
-        } else if (action === "slot") {
-          quickJump(0, "card-connection");
-        } else if (action === "stick") {
-          quickJump(1, "card-controls");
-        } else if (action === "theme") {
-          quickJump(2, "card-appearance");
-        } else if (action === "screen") {
-          quickJump(4, "card-screen");
-        }
-      });
-    }
+    $("#setup-open").addEventListener("click", showSetupGuide);
+    $("#help-open").addEventListener("click", showHelpCentre);
+    $("#connection-doctor").addEventListener("click", showConnectionDoctor);
+    $("#offline-reconnect").addEventListener("click", () => reconnectBtn.click());
+    $("#ios-home-got-it").addEventListener("click", () => dismissIosHome(true));
+    $("#ios-home-later").addEventListener("click", () => dismissIosHome(false));
+    $("#ios-home-close").addEventListener("click", () => dismissIosHome(false));
+    const dismissNote = () => {
+      $("#ui-note").hidden = true;
+      savePref(PREF.uiNote, "1");
+    };
+    $("#ui-note-got-it").addEventListener("click", dismissNote);
+    $("#ui-note-close").addEventListener("click", dismissNote);
+    document.querySelectorAll("[data-help]").forEach((button) => {
+      button.addEventListener("click", () => showCardHelp(button.dataset.help));
+    });
+    batterySaverToggle.addEventListener("click", () => {
+      prefs.batterySaver = !prefs.batterySaver;
+      savePref(PREF.batterySaver, prefs.batterySaver);
+      syncBatterySaver();
+      syncStatus();
+    });
+    $("#theme-preview-cancel").addEventListener("click", closeThemePreview);
+    $("#theme-preview-apply").addEventListener("click", applyThemePreview);
+    previewScrim.addEventListener("pointerdown", (event) => {
+      if (event.target === previewScrim) closeThemePreview();
+    });
     densityToggle.addEventListener("click", () => {
       prefs.dense = !prefs.dense;
       savePref(PREF.dense, prefs.dense);
@@ -3840,6 +4173,7 @@
     });
     sheetBody.addEventListener("scroll", rememberSheetScroll, { passive: true });
     applyDense();
+    syncBatterySaver();
     selectSheetGroup(activeGroup);
 
     // Close on pointerdown, not click. The sheet is opened from the pad's
@@ -4001,6 +4335,9 @@
 
     updateStatus();
     openSocket();
+    registerServiceWorker();
+    showUiNote();
+    maybeShowIosHome();
 
     window.addEventListener("pagehide", () => {
       manualOffline = true;

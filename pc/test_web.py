@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import base64
 import json
+import http.client
 import os
+import shutil
 import socket
+import ssl
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -283,6 +287,7 @@ def test_page_and_key(server, port):
     assert "lemoGamePad" in body
     assert 'name="description"' in body and 'name="robots" content="noindex' in body
     assert "http://" not in body and "https://" not in body, "page must not load remote assets"
+    assert 'aria-labelledby="settings-title"' in body and 'id="settings-title"' in body
 
     status, _body = http_get(port, "/")
     assert status == 401, status
@@ -298,6 +303,10 @@ def test_page_and_key(server, port):
         "dialog-scrim",
         "share-layout-code",
         "import-layout-code",
+        "id=\"offline-banner\"",
+        "id=\"ios-home-card\"",
+        "id=\"ui-note\"",
+        "rel=\"manifest\"",
     ):
         assert marker in body, f"page is missing {marker}"
 
@@ -312,8 +321,8 @@ def test_page_and_key(server, port):
     assert status == 200 and "WebSocket" in script, status
     assert "createImageBitmap" in script and "lmgb.layouts" in script
     # The browser pad must advertise the same release as the app and server.
-    assert 'const VERSION = "2.2.7";' in script
-    assert body.count(">v2.2.7</span>") == 2
+    assert 'const VERSION = "2.2.8";' in script
+    assert body.count(">v2.2.8</span>") == 2
     # The animated-button feature ships with every palette and the toggle.
     assert "const MOTIONS" in script and "function drawPressFx" in script
     assert 'id: "amoled"' in script and "pitchBlack" in script
@@ -374,18 +383,31 @@ def test_page_and_key(server, port):
         'window.addEventListener("pageshow"',
     ):
         assert marker in script, f"app.js is missing iOS feedback marker {marker}"
-    # Control Centre redesign: a pinned dock and jump rail keep the controls
-    # people touch every session within one tap, and the sheet groups cards so
-    # a short phone screen does not become a long scroll.
+    # Control Centre matches Android: compact header with SETUP/help/close,
+    # one six-chip tab row, per-card help, and the status-card utilities.
     for marker in (
-        'id="density-toggle"',
+        'id="setup-open"',
+        'id="help-open"',
+        'id="settings-close"',
         'id="sheet-jump"',
-        'data-quick="connect"',
+        'id="density-toggle"',
+        'data-help="status"',
+        'data-help="connection"',
+        'data-help="controls"',
+        'data-help="appearance"',
+        'data-help="layouts"',
+        'data-help="screen"',
+        'id="battery-saver-toggle"',
+        'id="connection-doctor"',
+        'id="theme-preview-scrim"',
         'class="sheet-group"',
     ):
         assert marker in body, f"page is missing navigation marker {marker}"
     for marker in (
-        ".command-dock",
+        ".head-actions",
+        ".jump-rail button.on",
+        ".title-row",
+        ".card-help",
         ".sheet-body.dense",
         "@media (min-width: 900px)",
     ):
@@ -394,8 +416,69 @@ def test_page_and_key(server, port):
         "function selectSheetGroup",
         "function quickJump",
         "lmgb.sheetScroll",
+        "function showCardHelp",
+        "function showHelpCentre",
+        "function showConnectionDoctor",
+        "function previewTheme",
+        "lmgb.batterySaver",
     ):
         assert marker in script, f"app.js is missing navigation marker {marker}"
+    # The browser palette catalogue is the Android one, including legacy ids.
+    for theme_id in (
+        "midnight", "cyberpunk", "arctic", "amoled", "racingred",
+        "xbox", "playstation", "minimal", "retroarcade", "stealth",
+    ):
+        assert f'id: "{theme_id}"' in script, f"app.js is missing theme {theme_id}"
+    for marker in (
+        'neon: "cyberpunk"',
+        'violet: "cyberpunk"',
+        'crimson: "racingred"',
+        'solar: "retroarcade"',
+        'mono: "minimal"',
+        "function drawBackdrop",
+        "drawBackdrop();",
+    ):
+        assert marker in script, f"app.js is missing theme-parity marker {marker}"
+    assert "command-dock" not in body and "command-dock" not in css
+    assert "data-quick" not in body and "data-quick" not in script
+    # Offline shell and iOS Home Screen guidance. The pad stays mounted when the
+    # link drops; HTTPS enables the Service Worker that lets the saved icon open
+    # while the PC is off.
+    for marker in (
+        'id="offline-reconnect"',
+        'id="ios-home-got-it"',
+        'id="ios-home-later"',
+        'id="ios-home-https"',
+        'id="ui-note-got-it"',
+    ):
+        assert marker in body, f"page is missing offline marker {marker}"
+    for marker in (
+        "#offline-banner",
+        "#ios-home-card",
+        ".ui-note",
+    ):
+        assert marker in css, f"CSS is missing offline marker {marker}"
+    for marker in (
+        "function syncOfflineBanner",
+        "function registerServiceWorker",
+        "function maybeShowIosHome",
+        'navigator.serviceWorker',
+        "sw.js?k=",
+        "location.protocol === \"https:\"",
+        "function showUiNote",
+        "lmgb.uiNote",
+        "lmgb.iosHome",
+        "lmgb.pairKey",
+        "function pageUrl",
+        'if (!params.get("k") && PAIR_KEY) params.set("k", PAIR_KEY);',
+    ):
+        assert marker in script, f"app.js is missing offline marker {marker}"
+    status, service_worker = http_get(port, "/sw.js")
+    assert status == 200 and "addEventListener(\"install\"" in service_worker, status
+    assert "caches.match" in service_worker and "self.skipWaiting" in service_worker
+    status, manifest = http_get(port, "/manifest.webmanifest")
+    assert status == 200 and '"display": "standalone"' in manifest, status
+    assert "apple-touch-icon" in body and "manifest.webmanifest" in body
     for marker in (
         "LMGB-LAYOUT-1",
         "function buildLayoutShare",
@@ -815,8 +898,96 @@ def test_web_key_file():
     print("  web key file ok: stable across runs and repaired when invalid")
 
 
+def test_web_tls():
+    """HTTPS/WSS serves the same pad so iOS can install its offline shell."""
+    if shutil.which("openssl") is None:
+        print("  web tls ok: skipped (openssl not installed)")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        cert = os.path.join(tmp, "web.crt")
+        key = os.path.join(tmp, "web.key")
+        subprocess.run(
+            [
+                "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", key, "-out", cert, "-days", "1", "-subj", "/CN=localhost",
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        context = web_ui.build_tls_context(cert, key)
+        port = free_port()
+        web = web_ui.WebGamepadServer(
+            port,
+            KEY,
+            on_input=lambda *_args: 0,
+            on_ping=lambda *_args: 0,
+            on_close=lambda *_args: None,
+            on_token=lambda: 1,
+            log=lambda _message: None,
+            tls_context=context,
+        )
+        web.start()
+        try:
+            wait_for(lambda: web.enabled or web.error, message="TLS web server did not start")
+            assert not web.error, web.error
+            connection = http.client.HTTPSConnection(
+                "127.0.0.1",
+                port,
+                context=ssl._create_unverified_context(),
+                timeout=3,
+            )
+            connection.request("GET", f"/?k={KEY}")
+            response = connection.getresponse()
+            body = response.read().decode("utf-8", "replace")
+            assert response.status == 200, response.status
+            assert "apple-mobile-web-app-capable" in body
+            assert "rel=\"manifest\"" in body
+            for path, marker in (
+                ("/app.js", "registerServiceWorker"),
+                ("/sw.js", "self.addEventListener"),
+                ("/manifest.webmanifest", '"display": "standalone"'),
+            ):
+                connection.request("GET", path)
+                asset = connection.getresponse()
+                text = asset.read().decode("utf-8", "replace")
+                assert asset.status == 200, (path, asset.status)
+                assert marker in text, (path, marker)
+            connection.close()
+
+            secure_server = srv.Server(
+                free_port(),
+                "x360",
+                video_enabled=False,
+                qr_enabled=False,
+                web_enabled=False,
+                web_key=KEY,
+                web_tls_context=context,
+            )
+            assert secure_server.web_url("192.168.0.10").startswith("https://")
+            assert "k=" + KEY in secure_server.web_url("192.168.0.10")
+            assert secure_server.web_plain_port == secure_server.web_port + 1
+            assert secure_server.web_plain_url("192.168.0.10").startswith("http://")
+
+            android_server = srv.Server(
+                free_port(),
+                "x360",
+                video_enabled=False,
+                qr_enabled=False,
+                web_enabled=False,
+                web_key=KEY,
+                web_android_tls_context=context,
+            )
+            assert android_server.web_plain_port == android_server.web_port + 1
+            assert android_server.web_plain_url("192.168.0.10").startswith("https://")
+        finally:
+            web.stop()
+    print("  web tls ok: HTTPS browser pad serves the same shell")
+
+
 def main() -> int:
     test_web_key_file()
+    test_web_tls()
     server, port = start_server()
     try:
         test_page_and_key(server, port)

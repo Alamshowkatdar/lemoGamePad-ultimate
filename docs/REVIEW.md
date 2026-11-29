@@ -1,4 +1,4 @@
-# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7
+# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8
 
 A pass over the whole app (Kotlin sources, manifest, Gradle files, CI) focused on
 bugs, UI smoothness, and making the phone-to-phone Bluetooth gamepad honest.
@@ -34,6 +34,118 @@ This file records what was found and what changed, so the reasoning does not get
 lost between releases.
 
 ---
+
+## Browser Control Centre parity (2.2.8)
+
+The browser pad was still the 2.1.0 Control Centre: a large title, six-tile dock,
+five-button rail and nine legacy palettes, while Android had moved to a compact
+header, one six-chip row and a ten-palette catalogue. The assets were current —
+`rust/src/web.rs` serves `pc/web/*` directly — so this was source divergence,
+not a stale build or browser cache.
+
+The browser sheet now uses the Android header actions (SETUP, ?, close) and a
+single LINK/PAD/STYLE/LAYOUTS/SCREEN/DENSE row. The browser-only LAYOUTS and
+SCREEN groups stay because this pad has no Bluetooth HID, game profiles or
+sensors; Android-only groups were not stubbed out. Each card gained the same
+`?` guidance as Android, the status card gained Battery saver and Connection
+Doctor, and theme swatches now preview with CANCEL/APPLY instead of applying on
+tap.
+
+The palette catalogue, names and legacy id mapping now match `Themes` in
+`Theme.kt`, including border, shadow, tracking, mood and the static grid/scan/
+speed/frost backdrops drawn by `GamepadView`. No input wire format, pairing URL,
+port or TLS behaviour changed. `pc/test_web.py` asserts the new navigation,
+help, status utilities, preview and ten-palette markers, and that the old dock
+markers are gone.
+
+## Offline pad, iOS Home Screen and HTTPS (2.2.8)
+
+Two follow-ups to the parity change were still missing: a first-run explanation
+for the new sheet, and a pad that survives a lost link. The page now stores a
+one-time `lmgb.uiNote` flag and shows a short **NEW CONTROL CENTRE** note inside
+the sheet, with a toast pointing to the pad pill. The pad canvas stays mounted
+in every connection state; a small top pill reports `WAITING FOR PC`,
+`PC OFFLINE`, `LINK EXPIRED` or an explicit disconnect and has its own
+**RECONNECT** button. No input packet or WebSocket message layout changed.
+
+iOS cannot fire a native `beforeinstallprompt`, so the page detects iPhone/iPad
+and shows a dismissible **ADD TO HOME SCREEN** card with Safari's Share gesture.
+`apple-mobile-web-app-capable`, the manifest and the touch icon are now declared
+so the saved icon opens standalone. The last valid `?k=` value is cached in
+`localStorage`; a Home Screen `start_url` without a query string can therefore
+reconnect without asking the user to rescan a QR.
+
+A Service Worker caches the page, CSS, JavaScript, favicon, icon and manifest.
+It uses a network-first navigation so a running PC can refresh the shell, but
+falls back to the cached page when the PC is off or the keyless start URL gets a
+`401`. Safari only allows Service Workers on a trusted HTTPS origin, so optional
+`--web-tls-cert` / `--web-tls-key` were added to both receivers. The QR and
+console links switch to `https://`, and the browser switches its WebSocket to
+`wss://`. Only the browser pad is wrapped in TLS; the Android UDP protocol and
+screen TCP stream keep their existing layouts and ports. Plain HTTP remains the
+default, so no certificate setup is forced on existing LAN users.
+
+Android and iOS browser pads are now separate listeners sharing the same key,
+peers and relays. The main port keeps the iOS certificate and `.local` URL;
+`web port + 1` gets its own Android certificate through
+`--web-android-tls-cert` / `--web-android-tls-key`, so both pads are HTTPS with
+certificates valid for their own addresses. The script emits an Android-ready
+`ca.der`, both phones trust the same CA, and the GUI prints two labelled QR
+codes. Omitting the Android certificate leaves that port as plain HTTP;
+`--web-plain-port 0` disables it. The Android app still uses UDP QR pairing and
+is unchanged.
+
+Manual iPhone validation is still required for the Home Screen install flow and
+for CA trust. The automated suite covers the asset table, Service Worker
+registration, note/card markers, HTTPS page assets, TLS flag forwarding in both
+panels, the companion port defaults and the scheme change in all QR builders.
+
+## Stable Home Screen address across IP changes (2.2.8)
+
+A saved Home Screen icon is just a URL. When DHCP gave the PC a new LAN address,
+the icon kept dialling the old IP even though the pairing key was stable. The
+Rust receiver now runs a small mDNS responder for `<PC host name>.local` and uses
+that name in the console, diagnostics, GUI QR and browser link. The same name is
+reported in the local status JSON, so if binding port 5353 fails the GUI stops
+advertising `.local` and falls back to the visible LAN IP instead of handing out
+an unresolvable shortcut. A network-change announcement refreshes caches when
+the address moves.
+
+The name is derived from the PC host name, editable in Settings and configurable
+with `--web-mdns-name`; `--no-mdns` restores the old behaviour. The responder is
+deliberately limited to A/ANY answers for that one name and uses `SO_REUSEADDR`
+on Unix so it can coexist with a local mDNS service. The browser key, WebSocket
+messages, 29-byte INPUT packet, ports and Android UDP protocol are untouched.
+TLS users must include the `.local` name in the certificate SAN; plain HTTP is
+unchanged. Rust unit tests cover name normalisation, DNS encoding, A answers,
+unicast-response queries and the QR/status host selection. iOS Safari was
+observed sending a legacy-style query (random transaction ID, class `0x0001`)
+from an ephemeral port; the responder now echoes that ID and question and
+answers unicast, while standard mDNS keeps ID `0`, no question section and a
+multicast answer.
+
+## Wi-Fi setup QR and dual-listener fixes (2.2.8)
+
+A browser pad is useless if the phone is on a different network, but a single QR
+cannot reliably join Wi-Fi and open a URL on stock phone cameras. This release
+adds a clearly labelled second QR: `WIFI:T:WPA;S=...;P=...;;` (or `T:nopass`),
+escaped per the ZXing format and generated from the PC's active connection. The
+Rust/Python console prints it with `--wifi-qr`; both desktop panels offer it in
+the Pairing tab. Linux reads `nmcli` and Windows reads `netsh wlan`; neither
+prompts or changes connections. Enterprise networks and PSKs that need extra
+admin approval are reported as unavailable rather than guessed.
+
+The password is sensitive, so the console never echoes the payload, the GUI
+hides it from the link field and clipboard, and saved PNGs are owner-only on
+POSIX. The two-scan instruction is documented in `docs/WEB.md`.
+
+While validating dual HTTPS, four related faults were fixed: the Python second
+listener now wraps sockets with its own TLS context instead of the iOS one; the
+Rust receiver binds both ports before starting either thread; accepted sockets
+are switched back to blocking I/O so Windows connections are not dropped; and
+the Service Worker now forwards the pad's stale-key probe to the network. A
+BFCache restore clears the manual offline flag, Connection Doctor reports the
+real `ws://`/`wss://` URL, and both firewalls/installers open the second port.
 
 ## Pairing refresh and stale browser links (2.2.7)
 
@@ -1443,6 +1555,7 @@ tap-to-grant permission and a secure context, but this page is deliberately
 served over plain LAN HTTP so it can open the server's local `ws://` socket;
 adding a TLS mode would break that design. The documentation now states the
 iOS version floor, the unsupported features and the Home Screen workflow.
+Optional HTTPS/WSS was added later; see the 2.2.8 offline note above.
 
 Verified with `pc/test_web.py` and the full PC suite; no actual iPhone was
 available in this environment, so on-device Safari behavior remains untested.
