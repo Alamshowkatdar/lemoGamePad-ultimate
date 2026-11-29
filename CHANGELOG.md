@@ -2,6 +2,15 @@
 
 Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
+## 2.2.10
+
+- **Android release notes are now automatic.** The updater and the first-run
+  after an upgrade read a short summary from the GitHub release body, so each new
+  release carries its own notes without a hardcoded string in the APK.
+- **Offline-safe and non-blocking.** Notes are fetched in the background; a
+  network failure shows no notes and never blocks pairing, playing or the update
+  card. Downloads and installation still require the user and the OS.
+
 ## 2.2.9
 
 - **Restored the plain browser pad.** The 2.2.8 TLS/dual-port browser pad is

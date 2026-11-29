@@ -2169,7 +2169,7 @@
   });
 
   // ------------------------------------------------------------------ network
-  const VERSION = "2.2.9";
+  const VERSION = "2.2.10";
   let socket = null;
   let connected = false;
   let manualOffline = false;

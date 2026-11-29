@@ -48,4 +48,4 @@
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.9
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.10

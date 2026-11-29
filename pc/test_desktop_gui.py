@@ -100,7 +100,7 @@ class DesktopGuiTest(unittest.TestCase):
         self.assertIn("--no-rumble", args)
 
     def test_no_tls_flags(self):
-        """2.2.9 has one plain browser pad; never ask the receiver for TLS."""
+        """2.2.10 has one plain browser pad; never ask the receiver for TLS."""
         for config in (
             gui.GuiConfig(),
             gui.GuiConfig(port=19876, web_port=19878, web_key="KEY"),
@@ -191,7 +191,7 @@ class DesktopGuiTest(unittest.TestCase):
             self.assertIsNone(gui.read_server_status(path))
 
     def test_version_comparison(self):
-        self.assertEqual(gui.APP_VERSION, "2.2.9")
+        self.assertEqual(gui.APP_VERSION, "2.2.10")
         self.assertEqual(gui.version_tuple("v2.2.5"), (2, 2, 5))
         self.assertTrue(gui.is_newer_version("v2.2.5", "2.2.1"))
         self.assertFalse(gui.is_newer_version("2.2.1", "2.2.1"))
@@ -217,8 +217,8 @@ class DesktopGuiTest(unittest.TestCase):
 
         payload = json.dumps(
             {
-                "tag_name": "v2.2.10",
-                "name": "2.2.10",
+                "tag_name": "v2.2.11",
+                "name": "2.2.11",
                 "html_url": "https://example.invalid/not-trusted",
             }
         ).encode()
@@ -226,8 +226,8 @@ class DesktopGuiTest(unittest.TestCase):
             gui.urllib.request, "urlopen", return_value=FakeResponse(payload)
         ) as urlopen:
             info = gui.fetch_latest_release()
-        self.assertEqual(info["version"], "2.2.10")
-        self.assertEqual(info["url"], gui.release_url("v2.2.10"))
+        self.assertEqual(info["version"], "2.2.11")
+        self.assertEqual(info["url"], gui.release_url("v2.2.11"))
         self.assertNotIn("example.invalid", info["url"])
         self.assertEqual(urlopen.call_args.args[0].full_url, gui.RELEASES_API)
 

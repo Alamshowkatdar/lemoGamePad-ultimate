@@ -1,4 +1,4 @@
-# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8 / 2.2.9
+# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8 / 2.2.9 / 2.2.10
 
 A pass over the whole app (Kotlin sources, manifest, Gradle files, CI) focused on
 bugs, UI smoothness, and making the phone-to-phone Bluetooth gamepad honest.
@@ -34,6 +34,24 @@ This file records what was found and what changed, so the reasoning does not get
 lost between releases.
 
 ---
+
+## Automatic Android update notes (2.2.10)
+
+The APK used to carry a fixed "What's New" paragraph in `MainActivity.kt`, so the
+notes went stale after the next release unless the app code was edited again.
+The updater also only said that a newer version existed. Both now read the
+published GitHub release body.
+
+`ReleaseChecker` fetches `/releases/latest` for the update card and
+`/releases/tags/<version>` for the installed version's What's New card, then
+reduces the Markdown body to a short plain-text summary. Results are cached per
+process, so the check stays cheap. Every network or parsing failure is treated
+as "no notes"; the app never blocks, downloads or installs anything by itself.
+
+`MainActivity` fetches the What's New notes on a background thread and waits
+before showing the card, so the UI stays responsive. The update dialog shows the
+same summary above **Download** / **Later**. Release authors only need to write
+good notes in the GitHub release; no APK string change is required.
 
 ## Plain browser pad revert (2.2.9)
 

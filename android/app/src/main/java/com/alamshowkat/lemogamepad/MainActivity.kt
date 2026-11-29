@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     @Volatile private var updateCheckRunning = false
     private var updateCheckStarted = false
     private var pendingUpdate: ReleaseChecker.Release? = null
+    private var whatsNewPending = false
     private var doctorCheckResult = ""
     private var startupOverlaysChecked = false
 
@@ -914,6 +915,7 @@ class MainActivity : Activity() {
     }
 
     private fun maybeShowWhatsNew(): Boolean {
+        if (whatsNewPending) return true
         val (current, name) = appVersion()
         val previous = prefs.getLong(PrefsKeys.LAST_WHATSNEW_CODE, 0L)
         if (current == 0L || previous == current) return false
@@ -922,18 +924,23 @@ class MainActivity : Activity() {
             prefs.edit().putLong(PrefsKeys.LAST_WHATSNEW_CODE, current).apply()
             return false
         }
-        prefs.edit().putLong(PrefsKeys.LAST_WHATSNEW_CODE, current).apply()
-        LayoutDialogs.info(
-            this,
-            view.theme,
-            "WHAT'S NEW IN $name",
-            "• Aim calibration now uses a free reticle: drag to place it, tap to fire.\n" +
-                "• Calibration can suggest concrete sensitivity and gyro-revert values.\n" +
-                "• Manual game profiles, adaptive quality and one merged live connection card.\n" +
-                "• Connection Doctor links to the website for downloads and guides; battery saver pauses live stats.\n" +
-                "• Layout editor adds undo/redo, snap/grid, alignment guides, safe-area guides, multi-select, copy/paste, lock and mirror.\n" +
-                    "• Layouts can be exported to and imported from files with the system picker; hold editor buttons for hints.",
-        )
+        // Read the notes from this version's GitHub release on a background
+        // thread. The card appears when they arrive; the screen stays usable.
+        whatsNewPending = true
+        thread(name = "whats-new-notes") {
+            val notes = ReleaseChecker.notesFor(name)
+            handler.post {
+                whatsNewPending = false
+                if (!canShowUpdate()) return@post
+                prefs.edit().putLong(PrefsKeys.LAST_WHATSNEW_CODE, current).apply()
+                LayoutDialogs.info(
+                    this,
+                    view.theme,
+                    "WHAT'S NEW IN $name",
+                    notes.ifBlank { "Release notes are on the GitHub release page." },
+                )
+            }
+        }
         return true
     }
 
@@ -960,7 +967,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun canShowUpdate(): Boolean = !isFinishing && resumed &&
+    private fun canShowUpdate(): Boolean = !isFinishing && resumed && !whatsNewPending &&
         wifiGuide == null && setupGuide == null && connectionDoctor == null &&
         settingsPanel?.isShowing != true && !view.editMode && !LayoutDialogs.isShowing()
 
@@ -975,13 +982,21 @@ class MainActivity : Activity() {
         // Remember the tag even when the user chooses Later, so one release is
         // only announced once per install.
         prefs.edit().putString(PrefsKeys.UPDATE_SEEN_TAG, release.tag).apply()
+        val message = buildString {
+            append("lemoGamePad ultimate ${release.version} is available on GitHub.\n")
+            if (release.notes.isNotBlank()) {
+                append("\nRELEASE NOTES\n")
+                append(release.notes)
+                append("\n")
+            }
+            append("\nOpen the release page to download the APK and server binaries. ")
+            append("Nothing is installed automatically.")
+        }
         LayoutDialogs.confirm(
             activity = this,
             theme = view.theme,
             title = "UPDATE AVAILABLE",
-            message = "lemoGamePad ultimate ${release.version} is available on GitHub. " +
-                "Open the release page to download the APK and server binaries. " +
-                "Nothing is installed automatically.",
+            message = message,
             positive = "DOWNLOAD",
             onConfirm = { openUrl(release.url) },
             negative = "LATER",

@@ -329,7 +329,7 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 | Pad stays CONNECTING after the iPhone wakes | It reconnects on wake and when Wi-Fi returns; otherwise tap **RECONNECT**, or disable Auto-Lock while playing. |
 | iPhone opens the pad in Safari instead of full screen | iOS Safari has no Fullscreen API. Add the page to the Home Screen; it then opens as a standalone pad. |
 | No gyro aim on iPhone | Gyro is Android-app-only. iOS sensor access needs a secure context, but the browser pad never requests motion permission. |
-| Home Screen icon will not open while the PC is off | This plain HTTP build has no Service Worker/offline Home Screen launch. The Home Screen link works while the PC is on; offline launch requires HTTPS and is not available in 2.2.9. |
+| Home Screen icon will not open while the PC is off | This plain HTTP build has no Service Worker/offline Home Screen launch. The Home Screen link works while the PC is on; offline launch requires HTTPS and is not available in 2.2.10. |
 | Preview or dragging misbehaves on an old iPhone | iOS 13+ is the supported floor. Older versions get a basic touch pad, but Pointer Events for preview dragging and iOS 13+ layout behaviour are not available. |
 | Preview says `SCREEN OFF` | The server's screen stream is disabled (`--no-video`), still starting, or unavailable on this platform. The rest of the pad keeps working. |
 | Preview keeps retrying | Only a few viewers can share the stream; close other phones/tabs or restart the screen stream. |
