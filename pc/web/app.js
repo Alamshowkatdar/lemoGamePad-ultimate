@@ -2169,7 +2169,7 @@
   });
 
   // ------------------------------------------------------------------ network
-  const VERSION = "2.2.8";
+  const VERSION = "2.2.9";
   let socket = null;
   let connected = false;
   let manualOffline = false;
@@ -2644,7 +2644,6 @@
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     if (!ios || navigator.standalone === true || prefs.iosHome || iosHomeShown) return;
     iosHomeShown = true;
-    $("#ios-home-https").hidden = location.protocol === "https:";
     iosHomeCard.hidden = false;
     iosHomeTimer = setTimeout(() => dismissIosHome(false), 12000);
   }

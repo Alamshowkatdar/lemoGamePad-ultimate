@@ -6,7 +6,6 @@ mod proto;
 mod qr;
 mod server;
 mod util;
-mod tls_stream;
 mod video;
 mod web;
 mod wifi;

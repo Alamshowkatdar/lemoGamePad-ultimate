@@ -1,4 +1,4 @@
-# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8
+# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8 / 2.2.9
 
 A pass over the whole app (Kotlin sources, manifest, Gradle files, CI) focused on
 bugs, UI smoothness, and making the phone-to-phone Bluetooth gamepad honest.
@@ -34,6 +34,27 @@ This file records what was found and what changed, so the reasoning does not get
 lost between releases.
 
 ---
+
+## Plain browser pad revert (2.2.9)
+
+2.2.8 added browser HTTPS/WSS, a second Android browser port, Service Worker
+caching and certificate generation to make the pad installable offline. That
+path proved fragile in practice and added trust/setup steps that do not belong in
+the default LAN workflow. 2.2.9 reverts the browser pad to the 2.2.7 transport
+shape: one plain HTTP/WebSocket page on port `9878`, no TLS flags, no second
+browser port, no certificate tooling and no Service Worker/offline shell.
+
+The 2.2.8 browser UI work is not discarded. The Control Centre parity remains:
+compact header, one six-tab row, per-card help, Battery saver, Connection Doctor
+and the ten-theme catalogue with preview before applying. Browser-only layout
+sharing and screen preview also remain. mDNS `.local` links and the Wi-Fi setup
+QR are kept because they improve plain-LAN pairing without adding TLS or a
+second listener. The Wi-Fi QR still uses the two-scan flow and still contains
+the plaintext password, so docs and UI must warn about saved copies.
+
+The 2.2.8 sections below are preserved as release history. They describe what
+shipped in 2.2.8, even though the TLS/dual-port/offline implementation was later
+reverted by 2.2.9.
 
 ## Browser Control Centre parity (2.2.8)
 

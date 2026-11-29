@@ -9,14 +9,12 @@ through the WebSocket exactly as the JavaScript client does.
 from __future__ import annotations
 
 import base64
+import contextlib
+import io
 import json
-import http.client
 import os
-import shutil
 import socket
-import ssl
 import struct
-import subprocess
 import sys
 import tempfile
 import threading
@@ -321,8 +319,8 @@ def test_page_and_key(server, port):
     assert status == 200 and "WebSocket" in script, status
     assert "createImageBitmap" in script and "lmgb.layouts" in script
     # The browser pad must advertise the same release as the app and server.
-    assert 'const VERSION = "2.2.8";' in script
-    assert body.count(">v2.2.8</span>") == 2
+    assert 'const VERSION = "2.2.9";' in script
+    assert body.count(">v2.2.9</span>") == 2
     # The animated-button feature ships with every palette and the toggle.
     assert "const MOTIONS" in script and "function drawPressFx" in script
     assert 'id: "amoled"' in script and "pitchBlack" in script
@@ -441,17 +439,16 @@ def test_page_and_key(server, port):
         assert marker in script, f"app.js is missing theme-parity marker {marker}"
     assert "command-dock" not in body and "command-dock" not in css
     assert "data-quick" not in body and "data-quick" not in script
-    # Offline shell and iOS Home Screen guidance. The pad stays mounted when the
-    # link drops; HTTPS enables the Service Worker that lets the saved icon open
-    # while the PC is off.
+    # Connection banner and iOS Home Screen guidance. The pad stays mounted when
+    # the link drops; the plain HTTP build has no offline Service Worker shell.
     for marker in (
         'id="offline-reconnect"',
         'id="ios-home-got-it"',
         'id="ios-home-later"',
-        'id="ios-home-https"',
         'id="ui-note-got-it"',
     ):
         assert marker in body, f"page is missing offline marker {marker}"
+    assert 'id="ios-home-https"' not in body, "plain build must not show HTTPS setup instructions"
     for marker in (
         "#offline-banner",
         "#ios-home-card",
@@ -898,96 +895,41 @@ def test_web_key_file():
     print("  web key file ok: stable across runs and repaired when invalid")
 
 
-def test_web_tls():
-    """HTTPS/WSS serves the same pad so iOS can install its offline shell."""
-    if shutil.which("openssl") is None:
-        print("  web tls ok: skipped (openssl not installed)")
-        return
-    with tempfile.TemporaryDirectory() as tmp:
-        cert = os.path.join(tmp, "web.crt")
-        key = os.path.join(tmp, "web.key")
-        subprocess.run(
-            [
-                "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                "-keyout", key, "-out", cert, "-days", "1", "-subj", "/CN=localhost",
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        context = web_ui.build_tls_context(cert, key)
-        port = free_port()
-        web = web_ui.WebGamepadServer(
-            port,
-            KEY,
-            on_input=lambda *_args: 0,
-            on_ping=lambda *_args: 0,
-            on_close=lambda *_args: None,
-            on_token=lambda: 1,
-            log=lambda _message: None,
-            tls_context=context,
-        )
-        web.start()
+def test_plain_only():
+    """2.2.9 has one plain HTTP/WebSocket pad and no TLS or Android port."""
+    assert not hasattr(web_ui, "build_tls_context")
+    server = srv.Server(
+        free_port(),
+        "x360",
+        video_enabled=False,
+        qr_enabled=False,
+        web_enabled=False,
+        web_key=KEY,
+    )
+    assert server.web_url("192.168.0.10").startswith("http://")
+    assert "k=" + KEY in server.web_url("192.168.0.10")
+    assert not hasattr(server, "web_plain_port")
+    assert not hasattr(server, "web_plain_url")
+
+    # The receiver CLI must not expose any certificate or second-port flags.
+    with contextlib.redirect_stdout(io.StringIO()) as output:
         try:
-            wait_for(lambda: web.enabled or web.error, message="TLS web server did not start")
-            assert not web.error, web.error
-            connection = http.client.HTTPSConnection(
-                "127.0.0.1",
-                port,
-                context=ssl._create_unverified_context(),
-                timeout=3,
-            )
-            connection.request("GET", f"/?k={KEY}")
-            response = connection.getresponse()
-            body = response.read().decode("utf-8", "replace")
-            assert response.status == 200, response.status
-            assert "apple-mobile-web-app-capable" in body
-            assert "rel=\"manifest\"" in body
-            for path, marker in (
-                ("/app.js", "registerServiceWorker"),
-                ("/sw.js", "self.addEventListener"),
-                ("/manifest.webmanifest", '"display": "standalone"'),
-            ):
-                connection.request("GET", path)
-                asset = connection.getresponse()
-                text = asset.read().decode("utf-8", "replace")
-                assert asset.status == 200, (path, asset.status)
-                assert marker in text, (path, marker)
-            connection.close()
-
-            secure_server = srv.Server(
-                free_port(),
-                "x360",
-                video_enabled=False,
-                qr_enabled=False,
-                web_enabled=False,
-                web_key=KEY,
-                web_tls_context=context,
-            )
-            assert secure_server.web_url("192.168.0.10").startswith("https://")
-            assert "k=" + KEY in secure_server.web_url("192.168.0.10")
-            assert secure_server.web_plain_port == secure_server.web_port + 1
-            assert secure_server.web_plain_url("192.168.0.10").startswith("http://")
-
-            android_server = srv.Server(
-                free_port(),
-                "x360",
-                video_enabled=False,
-                qr_enabled=False,
-                web_enabled=False,
-                web_key=KEY,
-                web_android_tls_context=context,
-            )
-            assert android_server.web_plain_port == android_server.web_port + 1
-            assert android_server.web_plain_url("192.168.0.10").startswith("https://")
-        finally:
-            web.stop()
-    print("  web tls ok: HTTPS browser pad serves the same shell")
+            srv.main(["--help"])
+        except SystemExit:
+            pass
+    help_text = output.getvalue()
+    for flag in (
+        "--web-tls-cert", "--web-tls-key",
+        "--web-android-tls-cert", "--web-android-tls-key",
+        "--web-plain-port",
+    ):
+        assert flag not in help_text, flag
+    print("  plain-only ok: one HTTP/WebSocket pad, no TLS flags")
 
 
 def main() -> int:
     test_web_key_file()
-    test_web_tls()
+    test_plain_only()
     server, port = start_server()
     try:
         test_page_and_key(server, port)

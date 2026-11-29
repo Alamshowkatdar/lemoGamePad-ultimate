@@ -45,7 +45,6 @@ import select
 import shutil
 import signal
 import socket
-import ssl
 import struct
 import subprocess
 import sys
@@ -57,7 +56,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Optional
 
-from web_ui import WebGamepadServer, build_tls_context
+from web_ui import WebGamepadServer
 from wifi_qr import detect as detect_wifi, prepare_private_png
 
 MAGIC = b"VPAD"
@@ -1335,9 +1334,6 @@ class Server:
         web_port: Optional[int] = None,
         web_enabled: bool = True,
         web_key: str = "",
-        web_tls_context=None,
-        web_plain_port: Optional[int] = None,
-        web_android_tls_context=None,
     ):
         self.port = port
         self.pad_kind = pad_kind
@@ -1364,19 +1360,6 @@ class Server:
         self.wifi_qr = wifi_qr
         self.web_port = int(web_port) if web_port else port + 2
         self.web_key = web_key or secrets.token_urlsafe(6)
-        self.web_tls = bool(web_tls_context)
-        self.web_android_tls = bool(web_android_tls_context)
-        # The main port serves iOS; the second port is Android's own pad. It can
-        # be plain HTTP or carry a separate certificate.
-        self.web_plain_port = (
-            int(web_plain_port)
-            if web_plain_port
-            else (
-                self.web_port + 1
-                if (self.web_tls or self.web_android_tls) and self.web_port < 65535
-                else 0
-            )
-        )
         self.web: Optional[WebGamepadServer] = None
         if web_enabled:
             self.web = WebGamepadServer(
@@ -1394,9 +1377,6 @@ class Server:
                 server_name=socket.gethostname()[:32],
                 max_players=self.max_phones,
                 screen_info=self._screen_info,
-                tls_context=web_tls_context,
-                plain_port=self.web_plain_port,
-                android_tls_context=web_android_tls_context,
             )
         self.video = None
         if video_enabled:
@@ -2807,20 +2787,13 @@ class Server:
         for ip in ips:
             lines.append(f"  PC IP        : {ip}")
         if self.web is not None:
-            label = "iOS Web pad " if self.web_tls else "Web pad     "
             for ip in ips:
-                lines.append(f"  {label}: {self.web_url(ip)}")
-            if self.web_plain_port:
-                label = "Android HTTPS" if self.web_android_tls else "Android pad  "
-                for ip in ips:
-                    lines.append(f"  {label}: {self.web_plain_url(ip)}")
+                lines.append(f"  Web pad      : {self.web_url(ip)}")
         checks = [("UDP", self.port)]
         if self.video is not None:
             checks.append(("TCP", self.video.port))
         if self.web is not None:
             checks.append(("TCP", self.web.port))
-            if self.web_plain_port:
-                checks.append(("TCP", self.web_plain_port))
         lines.extend(_firewall_lines(checks))
         lines.append("")
         lines.append("  Phone: open lemoGamePad ultimate, tap the status pill,")
@@ -2847,14 +2820,7 @@ class Server:
 
     def web_url(self, ip: str, auto: bool = False) -> str:
         key = urllib.parse.quote(self.web_key, safe="")
-        scheme = "https" if self.web_tls else "http"
-        url = f"{scheme}://{ip}:{self.web_port}/?k={key}"
-        return f"{url}&auto=1" if auto else url
-
-    def web_plain_url(self, ip: str, auto: bool = False) -> str:
-        key = urllib.parse.quote(self.web_key, safe="")
-        scheme = "https" if self.web_android_tls else "http"
-        url = f"{scheme}://{ip}:{self.web_plain_port}/?k={key}"
+        url = f"http://{ip}:{self.web_port}/?k={key}"
         return f"{url}&auto=1" if auto else url
 
     def _print_banner(self) -> None:
@@ -2955,13 +2921,8 @@ class Server:
         for ip in ips:
             print(f"  PC IP        : {ip}")
         if self.web is not None:
-            label = "iOS Web pad " if self.web_tls else "Web pad     "
             for ip in ips:
-                print(f"  {label}: {self.web_url(ip)}")
-            if self.web_plain_port:
-                label = "Android HTTPS" if self.web_android_tls else "Android pad  "
-                for ip in ips:
-                    print(f"  {label}: {self.web_plain_url(ip)}")
+                print(f"  Web pad      : {self.web_url(ip)}")
         print("  " + "-" * 58)
         if self.qr_enabled:
             self._print_qr_codes(ips)
@@ -3553,9 +3514,7 @@ def _ensure_uinput() -> None:
     print("     Log out and back in if the new 'input' group is not active yet.")
 
 
-def _ensure_dependencies(
-    port: int, video_port, web_port, install: bool, web_plain_port=None
-) -> None:
+def _ensure_dependencies(port: int, video_port, web_port, install: bool) -> None:
     """Bring a fresh PC up to the point where a phone can connect."""
     _ensure_python_packages(install)
     if os.name == "nt":
@@ -3567,8 +3526,6 @@ def _ensure_dependencies(
         checks.append(("TCP", video_port))
     if web_port:
         checks.append(("TCP", web_port))
-    if web_plain_port:
-        checks.append(("TCP", web_plain_port))
     _ensure_firewall(checks, install)
 
 
@@ -3719,12 +3676,6 @@ def main(argv=None) -> int:
         help="browser gamepad HTTP/WebSocket port (default: control port + 2)",
     )
     ap.add_argument(
-        "--web-plain-port",
-        type=int,
-        default=None,
-        help="extra HTTP/WSS port when TLS is on (default: web port + 1, 0 disables)",
-    )
-    ap.add_argument(
         "--web-key",
         default="",
         help="fixed browser pairing key (default: random for each run)",
@@ -3737,30 +3688,6 @@ def main(argv=None) -> int:
             "store/reuse the browser key in PATH, so Home Screen and bookmarked "
             "URLs keep working after a restart (ignored when --web-key is set)"
         ),
-    )
-    ap.add_argument(
-        "--web-tls-cert",
-        default="",
-        metavar="PATH",
-        help="serve the browser pad over HTTPS using this PEM certificate (needs --web-tls-key)",
-    )
-    ap.add_argument(
-        "--web-tls-key",
-        default="",
-        metavar="PATH",
-        help="private key for --web-tls-cert, used for HTTPS/WSS and iOS offline launch",
-    )
-    ap.add_argument(
-        "--web-android-tls-cert",
-        default="",
-        metavar="PATH",
-        help="separate PEM certificate for the Android pad on the extra port",
-    )
-    ap.add_argument(
-        "--web-android-tls-key",
-        default="",
-        metavar="PATH",
-        help="private key for --web-android-tls-cert",
     )
     ap.add_argument("--video-fps", type=int, default=60, help="screen stream frame rate, capped at 60 (default 60)")
     ap.add_argument("--video-width", type=int, default=480, help="balanced-profile stream width in pixels (default 480)")
@@ -3814,9 +3741,6 @@ def main(argv=None) -> int:
             # firewall rules and logs unambiguous.
             ap.error("--web-port must differ from the control port")
 
-    if bool(args.web_tls_cert) != bool(args.web_tls_key):
-        ap.error("--web-tls-cert and --web-tls-key must be given together")
-
     if args.list_ip:
         for ip in local_ips():
             print(ip)
@@ -3832,44 +3756,6 @@ def main(argv=None) -> int:
         except Exception:
             pass
 
-    web_tls_context = None
-    if args.web_tls_cert:
-        try:
-            web_tls_context = build_tls_context(args.web_tls_cert, args.web_tls_key)
-        except (OSError, ssl.SSLError) as exc:
-            print(f"Could not load browser pad TLS certificate: {exc}")
-            return 1
-    if bool(args.web_tls_cert) != bool(args.web_tls_key):
-        ap.error("--web-tls-cert and --web-tls-key must be given together")
-
-    android_tls_context = None
-    if args.web_android_tls_cert:
-        try:
-            android_tls_context = build_tls_context(
-                args.web_android_tls_cert, args.web_android_tls_key
-            )
-        except (OSError, ssl.SSLError) as exc:
-            print(f"Could not load Android pad TLS certificate: {exc}")
-            return 1
-    if bool(args.web_android_tls_cert) != bool(args.web_android_tls_key):
-        ap.error("--web-android-tls-cert and --web-android-tls-key must be given together")
-
-    web_plain_port = None
-    if web_port is not None:
-        if args.web_plain_port is not None:
-            if not 0 <= args.web_plain_port <= 65535:
-                ap.error("--web-plain-port must be between 1 and 65535 (0 disables it)")
-            web_plain_port = args.web_plain_port or None
-        elif (web_tls_context is not None or android_tls_context is not None) and web_port < 65535:
-            web_plain_port = web_port + 1
-        if web_plain_port is not None:
-            if web_plain_port == args.port:
-                ap.error("--web-plain-port must differ from the control port")
-            if video_port is not None and web_plain_port == video_port:
-                ap.error("--web-plain-port must differ from the screen stream port")
-            if web_plain_port == web_port:
-                ap.error("--web-plain-port must differ from the browser pad port")
-
     # One-time setup: Python packages (source only), the platform's virtual
     # pad driver (ViGEmBus on Windows, uinput on Linux) and the firewall.
     _ensure_dependencies(
@@ -3877,7 +3763,6 @@ def main(argv=None) -> int:
         video_port,
         web_port,
         install=not args.no_install_deps,
-        web_plain_port=web_plain_port,
     )
 
     try:
@@ -3895,9 +3780,6 @@ def main(argv=None) -> int:
             web_port=web_port,
             web_enabled=not args.no_web,
             web_key=web_key,
-            web_tls_context=web_tls_context,
-            web_plain_port=web_plain_port,
-            web_android_tls_context=android_tls_context,
         )
     except OSError as exc:
         print(f"Could not listen on UDP {args.port}: {exc}")

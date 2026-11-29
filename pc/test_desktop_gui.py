@@ -75,21 +75,7 @@ class DesktopGuiTest(unittest.TestCase):
     def test_ports_and_validation(self):
         config = gui.GuiConfig()
         self.assertEqual(gui.resolved_ports(config), (9877, 9878))
-        self.assertIsNone(gui.resolved_plain_port(config))
         self.assertIsNone(gui.validate_config(config))
-
-        tls = replace(config, web_tls_cert="cert.pem", web_tls_key="key.pem")
-        self.assertEqual(gui.resolved_plain_port(tls), 9879)
-        self.assertIsNone(gui.validate_config(tls))
-        android_tls = replace(
-            config, web_android_tls_cert="android.pem", web_android_tls_key="android.key"
-        )
-        self.assertEqual(gui.resolved_plain_port(android_tls), 9879)
-        self.assertIsNone(gui.validate_config(android_tls))
-        bad = replace(android_tls, web_android_tls_key="")
-        self.assertIn("Android HTTPS", gui.validate_config(bad) or "")
-        bad = replace(tls, web_plain_port=9878)
-        self.assertIn("browser pad port", gui.validate_config(bad) or "")
 
         bad = replace(config, web_port=9877)
         self.assertIn("screen stream", gui.validate_config(bad) or "")
@@ -99,10 +85,6 @@ class DesktopGuiTest(unittest.TestCase):
         self.assertIn("pad type", gui.validate_config(bad) or "")
         bad = replace(config, web_key="K", web_key_file="key.txt")
         self.assertIn("either", gui.validate_config(bad) or "")
-        bad = replace(config, web_tls_cert="cert.pem")
-        self.assertIn("TLS certificate", gui.validate_config(bad) or "")
-        bad = replace(config, web_tls_key="key.pem")
-        self.assertIn("TLS certificate", gui.validate_config(bad) or "")
 
     def test_server_arguments(self):
         args = gui.server_arguments(gui.GuiConfig())
@@ -116,11 +98,25 @@ class DesktopGuiTest(unittest.TestCase):
         self.assertIn("--no-video", args)
         self.assertIn("--no-web", args)
         self.assertIn("--no-rumble", args)
-        secure = gui.server_arguments(
-            gui.GuiConfig(web_tls_cert="cert.pem", web_tls_key="key.pem")
-        )
-        self.assertEqual(secure[secure.index("--web-tls-cert") + 1], "cert.pem")
-        self.assertEqual(secure[secure.index("--web-tls-key") + 1], "key.pem")
+
+    def test_no_tls_flags(self):
+        """2.2.9 has one plain browser pad; never ask the receiver for TLS."""
+        for config in (
+            gui.GuiConfig(),
+            gui.GuiConfig(port=19876, web_port=19878, web_key="KEY"),
+            gui.GuiConfig(no_web=True, no_video=True, no_rumble=True),
+        ):
+            args = gui.server_arguments(config)
+            self.assertFalse(
+                [flag for flag in args if "tls" in flag or "plain" in flag],
+                args,
+            )
+            for flag in (
+                "--web-tls-cert", "--web-tls-key",
+                "--web-android-tls-cert", "--web-android-tls-key",
+                "--web-plain-port",
+            ):
+                self.assertNotIn(flag, args)
 
     def test_server_binary_override(self):
         with mock.patch.dict(
@@ -148,14 +144,26 @@ class DesktopGuiTest(unittest.TestCase):
         )
         self.assertTrue(wifi_options["Wi-Fi setup"].startswith("WIFI:T:WPA;"))
         self.assertIn(r"S=Home\;5G", wifi_options["Wi-Fi setup"])
-        secure = dict(
+        mdns = dict(
             gui.pairing_options(
-                STATUS,
-                gui.GuiConfig(web_tls_cert="cert.pem", web_tls_key="key.pem"),
+                dict(STATUS, web_mdns="lemo-1234.local"),
+                gui.GuiConfig(),
                 "192.168.0.102",
             )
         )
-        self.assertTrue(secure["Browser"].startswith("https://192.168.0.102:9878/?k="))
+        self.assertEqual(
+            mdns["Browser"], "http://lemo-1234.local:9878/?k=KEY"
+        )
+        stopped = dict(
+            gui.pairing_options(
+                dict(STATUS, running=False, web_mdns="lemo-1234.local"),
+                gui.GuiConfig(),
+                "192.168.0.102",
+            )
+        )
+        self.assertEqual(
+            stopped["Browser"], "http://192.168.0.102:9878/?k=KEY"
+        )
         self.assertEqual(gui.pairing_options(None, gui.GuiConfig(), "192.168.0.102"), [])
 
     def test_status_snapshot(self):
@@ -183,6 +191,7 @@ class DesktopGuiTest(unittest.TestCase):
             self.assertIsNone(gui.read_server_status(path))
 
     def test_version_comparison(self):
+        self.assertEqual(gui.APP_VERSION, "2.2.9")
         self.assertEqual(gui.version_tuple("v2.2.5"), (2, 2, 5))
         self.assertTrue(gui.is_newer_version("v2.2.5", "2.2.1"))
         self.assertFalse(gui.is_newer_version("2.2.1", "2.2.1"))
@@ -208,8 +217,8 @@ class DesktopGuiTest(unittest.TestCase):
 
         payload = json.dumps(
             {
-                "tag_name": "v2.2.9",
-                "name": "2.2.9",
+                "tag_name": "v2.2.10",
+                "name": "2.2.10",
                 "html_url": "https://example.invalid/not-trusted",
             }
         ).encode()
@@ -217,8 +226,8 @@ class DesktopGuiTest(unittest.TestCase):
             gui.urllib.request, "urlopen", return_value=FakeResponse(payload)
         ) as urlopen:
             info = gui.fetch_latest_release()
-        self.assertEqual(info["version"], "2.2.9")
-        self.assertEqual(info["url"], gui.release_url("v2.2.9"))
+        self.assertEqual(info["version"], "2.2.10")
+        self.assertEqual(info["url"], gui.release_url("v2.2.10"))
         self.assertNotIn("example.invalid", info["url"])
         self.assertEqual(urlopen.call_args.args[0].full_url, gui.RELEASES_API)
 

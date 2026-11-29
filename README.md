@@ -13,7 +13,7 @@ by **Alam showkat**
 
 [**Website & downloads →**](https://alamshowkatdar.github.io/lemoGamePad-ultimate/) · [Download the latest release →](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) · [Report an issue](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/issues)
 
-**App source version:** 2.2.8. Download the signed APK and the Windows/Linux server from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.8** APK and receiver together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
+**App source version:** 2.2.9. Download the signed APK and the Windows/Linux server from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.9** APK and receiver together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
 
 ---
 
@@ -54,7 +54,7 @@ the host reads it directly; the app never connects automatically on launch.
 2. Start `lemoGamePad-app` on Windows/Linux for the desktop panel, or use `lemoGamePad-server.exe` / `lemoGamePad-server` for the console. The panel supervises the same native receiver and shows the pairing QR automatically.
 3. Open the phone app in landscape, tap **Connect**, and it becomes controller **P1**. Add more phones for up to eight pads.
 
-Prefer no install? In the app's **Pairing / QR** tab choose **Browser**, or start the console server and open the **Web pad** URL it prints on a phone, iPhone or laptop on the same Wi-Fi.
+Prefer no install? In the app's **Pairing / QR** tab choose **Browser**, or start the console server and open the **Web pad** URL it prints on a phone, iPhone or laptop on the same Wi-Fi. This is a plain HTTP/WebSocket local page on port `9878`; the Service Worker/offline Home Screen launch requires HTTPS and is therefore not available in this build. iPhone can still add the pad to the Home Screen and use that link while the PC is on.
 
 Full guides: [Android phone as a gamepad](https://alamshowkatdar.github.io/lemoGamePad-ultimate/ANDROID.html) · [Windows receiver](https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-WINDOWS.html) · [Linux receiver](https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-LINUX.html) · [Browser pad](https://alamshowkatdar.github.io/lemoGamePad-ultimate/WEB.html) · [Troubleshooting](https://alamshowkatdar.github.io/lemoGamePad-ultimate/TROUBLESHOOTING.html) · [Command-line options](https://alamshowkatdar.github.io/lemoGamePad-ultimate/COMMAND-LINE.html)
 
@@ -85,25 +85,26 @@ changed. From a source checkout, run `pc/gui.sh` after
 starting the server. `pc/desktop_gui.py` is the earlier Python/Tk reference and
 is not part of the shipped binaries.
 
-### New in 2.2.8
+### New in 2.2.9
 
-- **Browser pad matches the Android Control Centre.** Compact six-tab header,
-  per-card help, Battery saver, Connection Doctor and the same ten themes with
-  preview before applying. Browser-only layout sharing and screen preview stay.
-- **The pad stays visible without the PC.** A top pill reports the link state
-  and offers **RECONNECT**; the controls are never replaced by an error page.
-  A first-run note explains what changed in the new Control Centre.
-- **Separate HTTPS pads for iOS and Android.** iOS keeps `9878` with
-  `--web-tls-cert` / `--web-tls-key`; Android gets `9879` with
-  `--web-android-tls-cert` / `--web-android-tls-key`. Both certificates come
-  from the same generated CA. A trusted certificate also lets the iPhone Home
-  Screen icon open a cached offline pad.
-- **Home Screen links follow IP changes.** The Rust receiver prints and QRs a
-  stable `<PC name>.local` pad URL via mDNS; change it in Settings or with
+- **Plain browser pad restored.** 2.2.9 returns to the 2.2.7 browser-pad model:
+  one plain HTTP/WebSocket pad on port `9878`, with no HTTPS/TLS flags, no
+  second Android pad port and no certificate trust steps.
+- **Browser Control Centre parity kept.** The browser pad still matches the
+  Android Control Centre: compact six-tab header, per-card help, Battery saver,
+  Connection Doctor and the same ten themes with preview before applying.
+  Browser-only layout sharing and screen preview stay.
+- **mDNS `.local` links kept.** The Rust receiver still prints and QRs a stable
+  `<PC name>.local` pad URL via mDNS; change it in Settings or with
   `--web-mdns-name`, or use `--no-mdns` for the old IP-only link.
-- **Wi-Fi setup QR.** The Pairing tab and console can show a QR for the PC's
-  current Wi-Fi, so the phone joins the right network before the pad QR. The
-  code contains the Wi-Fi password; treat saved copies as sensitive.
+- **Wi-Fi setup QR kept.** The Pairing tab and console can show a QR for the
+  PC's current Wi-Fi, so the phone joins the right network before the pad QR.
+  The two-scan flow is intentional, and the code contains the Wi-Fi password;
+  treat saved copies as sensitive.
+- **No offline Service Worker in this plain build.** Because the pad is served
+  over plain HTTP, the Service Worker/offline Home Screen launch is not
+  available. iPhone can still add the pad to the Home Screen and use that link
+  while the PC is on.
 
 ### New in 2.2.7
 
@@ -473,8 +474,9 @@ http://192.168.1.20:9878/?k=<pairing-key>
   including Safari on iPhone (iOS 13+ recommended). On iPhone, add the page to
   the Home Screen to launch it full-screen without Safari's bars, and use
   `--web-key-file` so the shortcut survives server restarts. An in-app card
-  explains the gesture; HTTPS with a trusted certificate also enables an
-  offline cached pad; see [Browser pad](docs/WEB.md#iphone-and-safari).
+  explains the gesture. Because this plain build serves HTTP, the Service
+  Worker/offline Home Screen launch is not available; iPhone can still use the
+  Home Screen link while the PC is on. See [Browser pad](docs/WEB.md#iphone-and-safari).
 - Touch sticks, D-pad, face buttons, shoulders and triggers; multi-touch.
 - The same ten Android palettes, PS/Xbox face labels, stick deadzone/curve,
   vibration strength and ECO/STANDARD/TURBO input-rate modes, all in a compact
@@ -501,10 +503,8 @@ http://192.168.1.20:9878/?k=<pairing-key>
   fonts, analytics or accounts.
 - Each run gets a random pairing key; the page and WebSockets reject requests
   without it. Use `--web-key` to pin one, `--web-key-file` to reuse one across
-  restarts, `--web-port` to move the port, `--web-tls-cert` / `--web-tls-key`
-  for iOS HTTPS/WSS and offline launch, `--web-android-tls-cert` /
-  `--web-android-tls-key` for the separate Android HTTPS pad, `--wifi-qr` to
-  print a Wi-Fi join QR, or `--no-web` to turn the feature off.
+  restarts, `--web-port` to move the port, `--wifi-qr` to print a Wi-Fi setup
+  QR, or `--no-web` to turn the feature off.
 
 See [Browser pad](docs/WEB.md) for controls and troubleshooting.
 
@@ -537,4 +537,4 @@ licenses are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.8
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.9

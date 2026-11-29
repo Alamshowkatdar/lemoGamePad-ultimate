@@ -4,17 +4,17 @@
 
 ## Limitations
 
-- LAN/local-link only. The Android control protocol (UDP) and screen stream
-  (TCP) stay plain and unencrypted; the QR code is a convenience, not an
-  encrypted pairing protocol. Do not forward these ports to the internet.
-- The browser pad is served over plain LAN HTTP by default. Optional HTTPS/WSS
-  now covers both browser pads on their own ports with their own certificates;
-  the Android UDP protocol and screen TCP stream remain unencrypted. Its rumble reaches the page only where the
-  browser supports the Vibration API (Android yes, iOS Safari no). Its themes
-  and screen-preview position are per-browser
-  `localStorage` state. Layouts are also local until you explicitly copy a share
-  code, open a `#layout=` link or scan it on Android. The PC screen preview still
-  depends on the server's screen stream
+- LAN/local-link only, plain UDP and TCP, no encryption. The QR code is a
+  convenience, not an encrypted pairing protocol. Do not forward these ports to
+  the internet.
+- The browser pad is served over plain LAN HTTP/WS on port `9878` with a per-run
+  key. The Service Worker/offline Home Screen launch requires HTTPS and is
+  therefore not available in this plain build; iPhone can still use the Home
+  Screen link while the PC is on. Rumble reaches the page only where the browser
+  supports the Vibration API (Android yes, iOS Safari no). Its themes and
+  screen-preview position are per-browser `localStorage` state. Layouts are also
+  local until you explicitly copy a share code, open a `#layout=` link or scan it
+  on Android. The PC screen preview still depends on the server's screen stream
   (`--no-video` disables it), and only a few viewers can share that stream.
 - Up to **8 phones per PC** (one virtual pad each; `--max-phones`, default 8).
   Two phones cannot both be player 1. A requested slot matches the controller
@@ -48,4 +48,4 @@
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.8
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.9

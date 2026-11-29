@@ -1,6 +1,6 @@
 /* Offline shell for the lemoGamePad browser pad. Registered only over HTTPS,
    because iOS Safari refuses Service Workers on plain LAN http://. */
-const VERSION = "v2.2.8-web";
+const VERSION = "v2.2.9-web";
 const KEY = new URLSearchParams(self.location.search).get("k") || "";
 const CACHED_PAGE = `./?k=${encodeURIComponent(KEY)}`;
 const ASSETS = [

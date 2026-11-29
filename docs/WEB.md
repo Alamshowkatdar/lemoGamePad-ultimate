@@ -22,6 +22,11 @@ own press ripple. The MOTION switch turns all of that off for players who prefer
 a still pad. Browser-only LAYOUTS and SCREEN stay; Android-only controls are not
 stubbed out.
 
+This build serves the browser pad as plain LAN HTTP/WS on port `9878`. The
+Service Worker/offline Home Screen launch requires HTTPS and is therefore not
+available in this plain build. iPhone can still add the pad to the Home Screen
+and use that link while the PC is on.
+
 ## Open it
 
 1. Start `lemoGamePad-server` (`vpad_server.py` when running from source).
@@ -80,8 +85,8 @@ Safari, using the same local WebSocket as every other browser.
   landscape for larger controls.
 - **No gyro or tilt aim in the browser.** Motion sensors are Android-app
   features. iOS also requires `DeviceOrientationEvent.requestPermission()` from
-  a tap and a secure (HTTPS) context; the browser pad deliberately does not
-  offer that path even when HTTPS is enabled.
+  a tap and a secure HTTPS context; this plain HTTP build does not offer that
+  path.
 - **Rumble becomes a sound cue on iOS.** Safari has no Vibration API, so with
   **SOUND CUE FALLBACK** on (the default) a quiet tone follows the rumble
   strength instead. It only plays where vibration is unavailable, so Android
@@ -91,44 +96,22 @@ Safari, using the same local WebSocket as every other browser.
   tab is backgrounded. The pad releases every button when hidden and reconnects
   automatically on wake (or when Wi-Fi returns); tap **RECONNECT** if the status
   still says CONNECTING. Keeping the tab in the foreground is still fastest.
-- **Keep the LAN URL.** A public HTTPS page cannot open a local plain `ws://`
-  socket. Use the `http://` address printed in the console, or enable the
-  optional HTTPS mode below and use the printed `https://` address; the page
-  then switches to `wss://` automatically.
+- **Keep the LAN URL.** A public HTTPS page cannot open the server's local
+  `ws://` socket, and this plain build has no HTTPS mode. Always use the
+  `http://` address printed in the console.
 
-## Offline pad and iOS Home Screen
+## Home Screen link (plain build)
 
-The pad now stays on screen when the link drops. A small pill at the top reads
-`PC OFFLINE · RECONNECTING` (or `LINK EXPIRED · PAD READY`) and offers
-**RECONNECT**; it never covers the controls. Buttons keep their last released
-state, so a lost socket cannot leave a stuck input.
+The pad stays on screen when the link drops. A small pill at the top reports the
+link state and offers **RECONNECT**; it never covers the controls. Buttons keep
+their last released state, so a lost socket cannot leave a stuck input.
 
-A Service Worker caches the page, CSS, JavaScript, icon and manifest. On iOS it
-only runs on HTTPS with a certificate the phone trusts, so a true offline Home
-Screen launch requires all of these:
-
-1. Generate a trusted local CA plus certificate with
-   `tools/make_web_cert.sh <PC-name> <LAN-IP>`, then start the receiver with the
-   printed `--web-tls-cert PATH --web-tls-key PATH` arguments. The script reuses
-   its CA on later runs so the phone only needs to trust it once.
-2. Install and trust the issuing CA on the iPhone (a plain self-signed leaf is
-   usually rejected by Safari's Service Worker check).
-3. Open the printed `https://PC-NAME.local:9878/?k=...` URL in Safari and use
-   **Share → Add to Home Screen**. Keep `--web-key-file` so the key stays valid;
-   the `.local` name follows future IP changes. The certificate must also include
-   that hostname in its subject alternative names.
-
-With plain HTTP the shortcut still opens while the PC is on, but there is no
-offline shell. HTTPS here protects only the browser pad's HTTP/WebSocket
-traffic; the Android UDP protocol and screen TCP stream are unchanged.
-
-When TLS is enabled the receiver opens a second browser pad port (by default
-`web port + 1`) with the same pairing key. Give it its own certificate with
-`--web-android-tls-cert` / `--web-android-tls-key`, then Android uses
-`https://PC-IP:9879/?k=...` with a certificate valid for its LAN IP. Both phones
-must trust the generated CA; `ca.der` is the Android install format. If Android
-TLS is omitted, the second port stays plain HTTP as before. The Android app
-still pairs by UDP QR and is unaffected.
+This plain build serves the browser pad over HTTP. The Service Worker/offline
+Home Screen launch requires HTTPS and is therefore not available here. You can
+still add the pad to the iPhone Home Screen; that shortcut opens the LAN page
+while the PC is on. Use `--web-key-file` so the saved `?k=` link survives server
+restarts, and prefer the Rust receiver's `<PC name>.local` link so the shortcut
+follows LAN IP changes.
 
 ### Wi-Fi setup QR
 
@@ -294,38 +277,23 @@ it also silences the iOS sound-cue fallback.
 | --- | --- |
 | *(default)* | Browser pad enabled on control port + 2. |
 | `--web-port 8080` | Use a different TCP port. |
-| `--web-plain-port 9879` | Second browser pad port (default `web port + 1` with TLS; `0` disables it). |
-| `--web-android-tls-cert cert.pem --web-android-tls-key key.pem` | Serve the Android pad on the second port over HTTPS with its own certificate. |
 | `--web-key mysecret` | Use a fixed pairing key instead of a random one. |
-| `--web-tls-cert cert.pem --web-tls-key key.pem` | Serve the pad over HTTPS/WSS and enable the iOS offline shell. Both flags are required. |
+| `--web-key-file lemoGamePad-web.key` | Reuse a saved key across restarts (stable Home Screen URL). |
+| `--web-mdns-name mypc` | Advertise `mypc.local` instead of the PC host name (Rust receiver). |
+| `--no-mdns` | Use the LAN IP link only (Rust receiver). |
 | `--wifi-qr` | Also print a Wi-Fi setup QR for the PC's active network (contains the password). |
 | `--no-web` | Do not start the browser pad at all. |
 | `--no-video` | Keep the pad but disable the PC screen stream (and preview). |
 
-The first run on Windows adds inbound firewall rules for both browser pad ports,
-the same way it does for the phone ports. If a custom second port is used, pass
-`-WebPlainPort` to `allow_firewall.ps1` (or open the port manually). Linux's
-installer opens TCP `9879` too. If a rule is missing, the page will not load;
-the console prints the exact `netsh` command to fix it.
-
-A local test certificate can be made with OpenSSL, replacing the IP with your
-PC's LAN address:
-
-```
-openssl req -x509 -newkey rsa:2048 -nodes -keyout web.key -out web.crt \
-  -days 365 -subj "/CN=192.168.1.20" \
-  -addext "subjectAltName=IP:192.168.1.20"
-```
-
-For iOS Service Workers, trust the issuing CA on the phone; a self-signed leaf
-certificate alone is often not enough. Do not reuse this example for a public
-server — the pad is still intended for the local network only.
+The first run on Windows adds an inbound firewall rule for the browser pad port,
+the same way it does for the phone ports. If the rule is missing, the page will
+not load; the console prints the exact `netsh` command to fix it. On Linux,
+`install-linux.sh` opens TCP `9878` when `ufw` or `firewalld` is active.
 
 ## Security
 
 - The page and both WebSockets (`/ws` for control, `/screen` for the preview)
-  require the per-run key in the URL. With TLS enabled they use HTTPS/WSS;
-  without it they use plain LAN HTTP/WS.
+  require the per-run key in the URL. They use plain LAN `http://` / `ws://`.
 - WebSocket upgrades are rejected when the browser's `Origin` does not match the
   page's host, so a malicious website open in another tab cannot silently drive
   the pad or read the screen preview.
@@ -361,8 +329,7 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 | Pad stays CONNECTING after the iPhone wakes | It reconnects on wake and when Wi-Fi returns; otherwise tap **RECONNECT**, or disable Auto-Lock while playing. |
 | iPhone opens the pad in Safari instead of full screen | iOS Safari has no Fullscreen API. Add the page to the Home Screen; it then opens as a standalone pad. |
 | No gyro aim on iPhone | Gyro is Android-app-only. iOS sensor access needs a secure context, but the browser pad never requests motion permission. |
-| Home Screen icon will not open while the PC is off | The offline shell needs HTTPS with a certificate the iPhone trusts. Enable `--web-tls-cert` / `--web-tls-key`, trust the issuing CA, then re-add the page to Home Screen from the HTTPS QR. |
-| Android Chrome says "invalid certificate" | Trust `ca.der` under **Settings → Security → Encryption & credentials → Install a certificate → CA certificate**, then use the printed `https://PC-IP:9879/?k=...` Android link. The Android app uses UDP and is unaffected. |
+| Home Screen icon will not open while the PC is off | This plain HTTP build has no Service Worker/offline Home Screen launch. The Home Screen link works while the PC is on; offline launch requires HTTPS and is not available in 2.2.9. |
 | Preview or dragging misbehaves on an old iPhone | iOS 13+ is the supported floor. Older versions get a basic touch pad, but Pointer Events for preview dragging and iOS 13+ layout behaviour are not available. |
 | Preview says `SCREEN OFF` | The server's screen stream is disabled (`--no-video`), still starting, or unavailable on this platform. The rest of the pad keeps working. |
 | Preview keeps retrying | Only a few viewers can share the stream; close other phones/tabs or restart the screen stream. |

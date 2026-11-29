@@ -19,8 +19,6 @@ mod proto;
 mod qr;
 #[path = "../server.rs"]
 mod server;
-#[path = "../tls_stream.rs"]
-mod tls_stream;
 #[path = "../util.rs"]
 mod util;
 #[path = "../video.rs"]
@@ -45,7 +43,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const APP_VERSION: &str = "2.2.8";
+const APP_VERSION: &str = "2.2.9";
 // Setup scripts and the signed ViGEmBus installer are compiled into the binary
 // so "Install dependencies" works offline with only the single EXE.
 #[cfg(target_os = "linux")]
@@ -148,7 +146,6 @@ struct Settings {
     port: u16,
     video_port: u16,
     web_port: u16,
-    web_plain_port: u16,
     max_phones: usize,
     pad: String,
     video_fps: u32,
@@ -160,10 +157,6 @@ struct Settings {
     web_key: String,
     web_key_file: String,
     web_mdns_name: String,
-    web_tls_cert: String,
-    web_tls_key: String,
-    web_android_tls_cert: String,
-    web_android_tls_key: String,
     no_install_deps: bool,
     check_updates: bool,
 }
@@ -174,7 +167,6 @@ impl Default for Settings {
             port: 9876,
             video_port: 0,
             web_port: 0,
-            web_plain_port: 0,
             max_phones: 8,
             pad: "x360".into(),
             video_fps: 60,
@@ -186,10 +178,6 @@ impl Default for Settings {
             web_key: String::new(),
             web_key_file: String::new(),
             web_mdns_name: mdns::suggest(&util::hostname()),
-            web_tls_cert: String::new(),
-            web_tls_key: String::new(),
-            web_android_tls_cert: String::new(),
-            web_android_tls_key: String::new(),
             no_install_deps: false,
             check_updates: true,
         }
@@ -217,9 +205,6 @@ struct Status {
     hostname: String,
     video_port: u16,
     web_port: u16,
-    web_plain_port: u16,
-    web_tls: bool,
-    web_android_tls: bool,
     web_key: String,
     web_mdns: String,
     locked: bool,
@@ -262,9 +247,6 @@ impl Status {
             hostname: text(value, "hostname"),
             video_port: number(value, "video_port") as u16,
             web_port: number(value, "web_port") as u16,
-            web_plain_port: number(value, "web_plain_port") as u16,
-            web_tls: boolean(value, "web_tls"),
-            web_android_tls: boolean(value, "web_android_tls"),
             web_key: text(value, "web_key"),
             web_mdns: text(value, "web_mdns"),
             locked: boolean(value, "locked"),
@@ -629,7 +611,6 @@ fn pairing_links(
     web_port: u16,
     key: &str,
     mdns: &str,
-    secure: bool,
 ) -> PairingLinks {
     let pad = format!(
         "vpad://connect?h={}&p={}&n={}",
@@ -637,9 +618,8 @@ fn pairing_links(
         port,
         util::uri_escape(hostname)
     );
-    let scheme = if secure { "https" } else { "http" };
     let host = if mdns.is_empty() { ip } else { mdns };
-    let web = format!("{scheme}://{host}:{web_port}/?k={}", util::uri_escape(key));
+    let web = format!("http://{host}:{web_port}/?k={}", util::uri_escape(key));
     PairingLinks {
         guest_pad: format!("{pad}&a=1"),
         guest_web: format!("{web}&a=1"),
@@ -809,10 +789,6 @@ impl GuiApp {
         config.web_key = s.web_key.clone();
         config.web_key_file = s.web_key_file.clone();
         config.web_mdns_name = s.web_mdns_name.clone();
-        config.web_tls_cert = s.web_tls_cert.clone();
-        config.web_tls_key = s.web_tls_key.clone();
-        config.web_android_tls_cert = s.web_android_tls_cert.clone();
-        config.web_android_tls_key = s.web_android_tls_key.clone();
         config.qr = false; // the panel draws its own QR codes
         config.install_deps = !s.no_install_deps;
         config.video_port = if s.video_port == 0 {
@@ -825,15 +801,6 @@ impl GuiApp {
         } else {
             s.web_port
         };
-        config.web_plain_port = if s.web_plain_port != 0 {
-            s.web_plain_port
-        } else if (!s.web_tls_cert.is_empty() || !s.web_android_tls_cert.is_empty())
-            && config.web_port < u16::MAX
-        {
-            config.web_port + 1
-        } else {
-            0
-        };
         if config.video && config.video_port == config.port {
             return Err("Screen port must differ from the control port".into());
         }
@@ -842,23 +809,6 @@ impl GuiApp {
         }
         if config.video && config.web && config.video_port == config.web_port {
             return Err("Browser port must differ from the screen port".into());
-        }
-        if config.web && config.web_plain_port != 0 {
-            if config.web_plain_port == config.port {
-                return Err("Plain browser port must differ from the control port".into());
-            }
-            if config.video && config.web_plain_port == config.video_port {
-                return Err("Plain browser port must differ from the screen port".into());
-            }
-            if config.web_plain_port == config.web_port {
-                return Err("Plain browser port must differ from the browser port".into());
-            }
-        }
-        if config.web_tls_cert.is_empty() != config.web_tls_key.is_empty() {
-            return Err("Browser TLS needs both a certificate and a key".into());
-        }
-        if config.web_android_tls_cert.is_empty() != config.web_android_tls_key.is_empty() {
-            return Err("Android TLS needs both a certificate and a key".into());
         }
         if !config.web_mdns_name.is_empty() {
             config.web_mdns_name = mdns::normalize(&config.web_mdns_name)
@@ -954,8 +904,7 @@ impl GuiApp {
         } else {
             return "--".into();
         };
-        let scheme = if self.settings.web_tls_cert.is_empty() { "ws" } else { "wss" };
-        format!("{scheme}://{host}:{}/ws", self.status.web_port)
+        format!("ws://{host}:{}/ws", self.status.web_port)
     }
 
     fn paired_host_text(&self) -> String {
@@ -1199,18 +1148,6 @@ impl GuiApp {
             } else {
                 self.settings.web_port
             };
-            let plain_port = if web_port == 0 {
-                0
-            } else if self.settings.web_plain_port != 0 {
-                self.settings.web_plain_port
-            } else if (!self.settings.web_tls_cert.is_empty()
-                || !self.settings.web_android_tls_cert.is_empty())
-                && web_port < 65535
-            {
-                web_port + 1
-            } else {
-                0
-            };
             let (tx, rx) = mpsc::channel();
             self.install_rx = rx;
             self.installing = true;
@@ -1240,7 +1177,7 @@ impl GuiApp {
                 r#"$ErrorActionPreference = 'Stop'
 $result = '{result_q}'
 try {{
-    & '{powershell}' -NoProfile -ExecutionPolicy Bypass -File '{firewall_q}' -Program '{program_q}' -Port {port} -VideoPort {video_port} -WebPort {web_port} -WebPlainPort {plain_port} | Out-Host
+    & '{powershell}' -NoProfile -ExecutionPolicy Bypass -File '{firewall_q}' -Program '{program_q}' -Port {port} -VideoPort {video_port} -WebPort {web_port} | Out-Host
     if ($LASTEXITCODE -ne 0) {{ throw "firewall setup exited with $LASTEXITCODE" }}
     $driver = Start-Process -FilePath '{vigem_q}' -ArgumentList '/exenoui','/qn','/norestart' -Wait -PassThru
     if ($driver.ExitCode -ne 0 -and $driver.ExitCode -ne 3010) {{ throw "ViGEmBus setup exited with $($driver.ExitCode)" }}
@@ -1257,7 +1194,6 @@ try {{
                 port = port,
                 video_port = video_port,
                 web_port = web_port,
-                plain_port = plain_port,
                 vigem_q = quote(&vigem),
             );
             let wrapper_path = match write_temp_file(
@@ -1363,15 +1299,6 @@ try {{
                 ui.end_row();
                 ui.label("Browser port");
                 ui.monospace(self.status.web_port.to_string());
-                ui.end_row();
-                ui.label("Android pad port");
-                ui.monospace(if self.status.web_plain_port == 0 {
-                    "off".into()
-                } else if self.status.web_android_tls {
-                    format!("{} (HTTPS)", self.status.web_plain_port)
-                } else {
-                    self.status.web_plain_port.to_string()
-                });
                 ui.end_row();
                 ui.label("Pad backend");
                 ui.monospace(if self.status.pad.is_empty() { &self.settings.pad } else { &self.status.pad });
@@ -1481,11 +1408,6 @@ try {{
         } else {
             self.status.web_port
         };
-        let secure = if self.status.running {
-            self.status.web_tls
-        } else {
-            !self.settings.web_tls_cert.is_empty()
-        };
         // The receiver reports an empty mDNS name if port 5353 was unavailable;
         // never hand out a .local link that nothing answers.
         let mdns = if self.status.running && self.status.web_mdns.is_empty() {
@@ -1495,7 +1417,7 @@ try {{
         } else {
             &self.settings.web_mdns_name
         };
-        let links = pairing_links(&ip, &hostname, port, web_port, &key, mdns, secure);
+        let links = pairing_links(&ip, &hostname, port, web_port, &key, mdns);
         let pad_payload = links.pad;
         let guest_payload = links.guest_pad;
         let web_url = links.web;
@@ -1526,29 +1448,8 @@ try {{
                 }
             }
         });
-        let android_secure = if self.status.running {
-            self.status.web_android_tls
-        } else {
-            !self.settings.web_android_tls_cert.is_empty()
-        };
-        let plain_port = if self.status.running {
-            self.status.web_plain_port
-        } else if self.settings.web_plain_port != 0 {
-            self.settings.web_plain_port
-        } else if (!self.settings.web_tls_cert.is_empty()
-            || !self.settings.web_android_tls_cert.is_empty())
-            && web_port < u16::MAX
-        {
-            web_port + 1
-        } else {
-            0
-        };
         ui.add_space(12.0);
-        ui.label(if secure {
-            "iOS browser pad — Add to Home Screen (HTTPS)"
-        } else {
-            "Browser pad — open on any device on the same Wi-Fi"
-        });
+        ui.label("Browser pad — open on any device on the same Wi-Fi");
         ui.hyperlink_to(web_url.clone(), web_url.clone());
         ui.horizontal(|ui| {
             let web_name = format!("web-{ip}");
@@ -1578,38 +1479,6 @@ try {{
                 open_url(&web_url);
             }
         });
-        if plain_port != 0 {
-            let scheme = if android_secure { "https" } else { "http" };
-            let plain_url = format!("{scheme}://{ip}:{plain_port}/?k={}", util::uri_escape(&key));
-            ui.add_space(12.0);
-            ui.label(if android_secure {
-                "Android browser pad — HTTPS with its own certificate"
-            } else {
-                "Android browser pad — plain HTTP, no certificate prompt"
-            });
-            ui.hyperlink_to(plain_url.clone(), plain_url.clone());
-            ui.horizontal(|ui| {
-                let android_name = format!("android-web-{ip}");
-                if let Some(texture) = self.qr(ctx, &android_name, &plain_url) {
-                    ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(150.0, 150.0)));
-                }
-                ui.vertical(|ui| {
-                    let compact = compact_mode(ui);
-                    if action_button(ui, "Copy Android link", ActionIcon::Link, NEON_CYAN, compact) {
-                        ctx.copy_text(plain_url.clone());
-                    }
-                    if action_button(ui, "Save Android QR", ActionIcon::Save, NEON_MAGENTA, compact) {
-                        let path = PathBuf::from(format!("lemoGamePad-android-web-qr-{}.png", util::safe_ip(&ip)));
-                        if let Err(err) = qr::save_png(&plain_url, &path) {
-                            self.error = format!("Could not save Android QR: {err}");
-                        }
-                    }
-                    if action_button(ui, "Open Android pad", ActionIcon::Globe, NEON_GREEN, compact) {
-                        open_url(&plain_url);
-                    }
-                });
-            });
-        }
         ui.add_space(12.0);
         ui.label("Wi-Fi setup — scan this first, then a pad QR above");
         ui.colored_label(
@@ -1690,9 +1559,6 @@ try {{
                 ui.label("Browser port (0 = default)");
                 ui.add(egui::DragValue::new(&mut s.web_port).range(0..=65535));
                 ui.end_row();
-                ui.label("Plain browser port (0 = auto)");
-                ui.add(egui::DragValue::new(&mut s.web_plain_port).range(0..=65535));
-                ui.end_row();
                 ui.label("Max players");
                 ui.add(egui::DragValue::new(&mut s.max_phones).range(1..=8));
                 ui.end_row();
@@ -1720,20 +1586,8 @@ try {{
                 ui.label("Browser mDNS name");
                 ui.text_edit_singleline(&mut s.web_mdns_name);
                 ui.end_row();
-                ui.label("Browser TLS cert");
-                ui.text_edit_singleline(&mut s.web_tls_cert);
-                ui.end_row();
-                ui.label("Browser TLS key");
-                ui.text_edit_singleline(&mut s.web_tls_key);
-                ui.end_row();
-                ui.label("Android TLS cert");
-                ui.text_edit_singleline(&mut s.web_android_tls_cert);
-                ui.end_row();
-                ui.label("Android TLS key");
-                ui.text_edit_singleline(&mut s.web_android_tls_key);
-                ui.end_row();
             });
-            ui.label("mDNS name keeps Home Screen links working after IP changes. iOS and Android each get their own HTTPS port and certificate; trust the generated CA on both phones. Leave Android TLS blank for a plain HTTP pad.");
+            ui.label("mDNS name keeps Home Screen links working after IP changes. The browser pad uses plain HTTP on the local network.");
         ui.add_space(10.0);
         ui.checkbox(&mut s.no_rumble, "Disable rumble");
         ui.checkbox(&mut s.no_video, "Disable screen stream");
@@ -1942,7 +1796,6 @@ fn parse_args() -> (Settings, bool) {
             "--port" => settings.port = next(&mut args, "--port"),
             "--video-port" => settings.video_port = next(&mut args, "--video-port"),
             "--web-port" => settings.web_port = next(&mut args, "--web-port"),
-            "--web-plain-port" => settings.web_plain_port = next(&mut args, "--web-plain-port"),
             "--max-phones" => settings.max_phones = next(&mut args, "--max-phones"),
             "--video-fps" => settings.video_fps = next(&mut args, "--video-fps"),
             "--video-width" => settings.video_width = next(&mut args, "--video-width"),
@@ -1952,10 +1805,6 @@ fn parse_args() -> (Settings, bool) {
             "--web-key-file" => settings.web_key_file = args.next().unwrap_or_default(),
             "--web-mdns-name" => settings.web_mdns_name = args.next().unwrap_or_default(),
             "--no-mdns" => settings.web_mdns_name.clear(),
-            "--web-tls-cert" => settings.web_tls_cert = args.next().unwrap_or_default(),
-            "--web-tls-key" => settings.web_tls_key = args.next().unwrap_or_default(),
-            "--web-android-tls-cert" => settings.web_android_tls_cert = args.next().unwrap_or_default(),
-            "--web-android-tls-key" => settings.web_android_tls_key = args.next().unwrap_or_default(),
             _ => {}
         }
     }
@@ -2138,7 +1987,7 @@ mod tests {
         let payload = r#"{
             "running": true, "port": 9876, "max_phones": 8, "pad": "x360",
             "hostname": "pc", "video_port": 9877, "web_port": 9878,
-            "web_plain_port": 9879, "web_android_tls": true, "web_key": "abc",
+            "web_key": "abc", "web_mdns": "pc.local",
             "locked": true, "host_slot": 2,
             "problems": ["uinput missing"],
             "peers": [{"slot": 2, "name": "phone", "ip": "192.168.1.4",
@@ -2148,8 +1997,7 @@ mod tests {
         let status = Status::from_value(&value);
         assert!(status.running && status.locked);
         assert_eq!(status.web_key, "abc");
-        assert_eq!(status.web_plain_port, 9879);
-        assert!(status.web_android_tls);
+        assert_eq!(status.web_mdns, "pc.local");
         assert_eq!(status.host_slot, 2);
         assert_eq!(status.problems, ["uinput missing"]);
         assert_eq!(status.peers.len(), 1);
@@ -2212,7 +2060,7 @@ mod tests {
 
     #[test]
     fn compares_release_tags() {
-        assert!(newer("v2.2.9", APP_VERSION));
+        assert!(newer("v2.2.10", APP_VERSION));
         assert!(newer("2.3", APP_VERSION));
         assert!(!newer("v2.1.6", APP_VERSION));
         assert!(!newer("2.2.8", APP_VERSION));
@@ -2297,9 +2145,9 @@ mod tests {
 
     #[test]
     fn pairing_codes_track_the_live_receiver_state() {
-        let running = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-one", "", false);
-        let restarted = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-two", "", true);
-        let stopped = pairing_links("192.168.1.5", "pc", 9876, 9878, "", "", false);
+        let running = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-one", "");
+        let restarted = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-two", "");
+        let stopped = pairing_links("192.168.1.5", "pc", 9876, 9878, "", "");
         let mdns = pairing_links(
             "192.168.1.5",
             "pc",
@@ -2307,13 +2155,12 @@ mod tests {
             9878,
             "key-one",
             "desk-pc.local",
-            false,
         );
         assert!(running.pad.starts_with("vpad://connect?h=192.168.1.5&p=9876"));
         assert_eq!(running.guest_pad, format!("{}&a=1", running.pad));
         assert_eq!(running.guest_web, format!("{}&a=1", running.web));
         assert!(running.web.starts_with("http://192.168.1.5:9878/?k="));
-        assert!(restarted.web.starts_with("https://192.168.1.5:9878/?k="));
+        assert!(restarted.web.starts_with("http://192.168.1.5:9878/?k="));
         assert!(mdns.web.starts_with("http://desk-pc.local:9878/?k="));
         assert_ne!(running.web, restarted.web);
         assert_ne!(running.web, stopped.web);
@@ -2349,29 +2196,6 @@ mod tests {
         assert_eq!(config.web_key, "key");
     }
 
-    #[test]
-    fn tls_config_opens_a_plain_android_port() {
-        let mut settings = Settings::default();
-        settings.check_updates = false;
-        settings.web_tls_cert = "/tmp/cert.pem".into();
-        settings.web_tls_key = "/tmp/key.pem".into();
-        let app = GuiApp::new(settings, true);
-        let config = app.server_config().unwrap();
-        assert_eq!(config.web_plain_port, config.web_port + 1);
-    }
-
-    #[test]
-    fn android_tls_uses_the_second_port_without_ios_tls() {
-        let mut settings = Settings::default();
-        settings.check_updates = false;
-        settings.web_android_tls_cert = "/tmp/android-cert.pem".into();
-        settings.web_android_tls_key = "/tmp/android-key.pem".into();
-        let app = GuiApp::new(settings, true);
-        let config = app.server_config().unwrap();
-        assert_eq!(config.web_tls_cert, "");
-        assert_eq!(config.web_android_tls_cert, "/tmp/android-cert.pem");
-        assert_eq!(config.web_plain_port, config.web_port + 1);
-    }
 }
 
 fn main() -> eframe::Result<()> {

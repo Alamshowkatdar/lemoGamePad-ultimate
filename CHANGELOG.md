@@ -2,6 +2,24 @@
 
 Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
+## 2.2.9
+
+- **Restored the plain browser pad.** The 2.2.8 TLS/dual-port browser pad is
+  reverted: one plain HTTP/WebSocket pad on port `9878`, no HTTPS/TLS flags, no
+  second Android pad port, no certificate generation and no CA trust steps.
+- **Service Worker/offline Home Screen unavailable in this plain build.** The
+  browser pad still works over LAN HTTP, and iPhone can add it to the Home
+  Screen while the PC is on. Offline launch requires HTTPS, so it is not
+  available in 2.2.9.
+- **Kept browser Control Centre parity.** Compact six-tab header, per-card help,
+  Battery saver, Connection Doctor and the same ten themes with preview before
+  applying remain, along with browser-only layout sharing and screen preview.
+- **Kept mDNS `.local` links.** The Rust receiver still advertises a stable
+  `<PC name>.local` browser-pad URL; `--web-mdns-name` and `--no-mdns` remain.
+- **Kept Wi-Fi setup QR.** The Pairing tab and console can show a separate
+  Wi-Fi QR with the two-scan flow and plaintext-password warning. Scan Wi-Fi
+  first, then scan the app/browser QR.
+
 ## 2.2.8
 
 - Browser pad Control Centre now matches Android's compact header, six-tab row,

@@ -2,7 +2,6 @@
 //! `pc/web_ui.py` and the bundled browser page.
 
 use crate::proto::InputState;
-use crate::tls_stream::{PadStream, TlsConfig, TlsStream};
 use crate::util::{
     clamp, json_bool, json_escape, json_int, json_raw_value, json_value, websocket_accept,
 };
@@ -46,7 +45,7 @@ pub trait WebHost: Send + Sync + 'static {
 pub struct WsConnection {
     /// Writes share one lock; reads use a separate cloned stream so a quiet
     /// browser tab cannot block server-originated slot/rumble/screen messages.
-    writer: Mutex<PadStream>,
+    writer: Mutex<TcpStream>,
     closed: AtomicBool,
     slot: AtomicU8,
     seq: AtomicU16,
@@ -105,106 +104,45 @@ static NEXT_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
 pub struct WebServer<H: WebHost> {
     port: u16,
     key: String,
-    tls: Option<TlsConfig>,
-    /// Optional second listener. It is plain HTTP by default and can be given
-    /// its own TLS certificate for Android; both listeners share the same key,
-    /// peers and screen relays.
-    plain_port: Option<u16>,
-    second_tls: Option<TlsConfig>,
     host: Arc<H>,
     stop: Arc<AtomicBool>,
     connections: Arc<Mutex<Vec<ActiveConnection<H>>>>,
-    threads: Vec<JoinHandle<()>>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl<H: WebHost> WebServer<H> {
     pub fn new(port: u16, key: String, host: Arc<H>) -> Self {
-        Self::new_with_tls(port, key, host, None)
-    }
-
-    pub fn new_with_tls(port: u16, key: String, host: Arc<H>, tls: Option<TlsConfig>) -> Self {
         Self {
             port,
             key,
-            tls,
-            plain_port: None,
-            second_tls: None,
             host,
             stop: Arc::new(AtomicBool::new(false)),
             connections: Arc::new(Mutex::new(Vec::new())),
-            threads: Vec::new(),
+            thread: None,
         }
-    }
-
-    /// Add a second HTTP/WebSocket listener. TLS clients keep the main port;
-    /// this one can stay plain or use a separate Android certificate.
-    pub fn with_plain_port(mut self, port: Option<u16>) -> Self {
-        self.plain_port = port.filter(|value| *value != 0 && *value != self.port);
-        self
-    }
-
-    pub fn with_second_tls(mut self, tls: Option<TlsConfig>) -> Self {
-        self.second_tls = tls;
-        self
     }
 
     pub fn start(&mut self) -> io::Result<()> {
-        // Bind both ports before spawning either thread. A failed second bind
-        // must not leave a live first listener behind while start() reports an
-        // error.
-        let primary = self.bind_listener(self.port)?;
-        let second = match self.plain_port {
-            Some(port) => Some(self.bind_listener(port)?),
-            None => None,
-        };
-        self.threads.push(self.spawn_listener(primary, self.tls.clone()));
-        if let Some(listener) = second {
-            self.threads
-                .push(self.spawn_listener(listener, self.second_tls.clone()));
-        }
-        Ok(())
-    }
-
-    fn bind_listener(&self, port: u16) -> io::Result<TcpListener> {
-        let listener = TcpListener::bind(("0.0.0.0", port))?;
+        let listener = TcpListener::bind(("0.0.0.0", self.port))?;
         listener.set_nonblocking(true)?;
-        Ok(listener)
-    }
-
-    fn spawn_listener(&self, listener: TcpListener, tls: Option<TlsConfig>) -> JoinHandle<()> {
-        let port = listener.local_addr().map(|addr| addr.port()).unwrap_or(0);
         let key = self.key.clone();
         let host = self.host.clone();
         let stop = self.stop.clone();
         let connections = self.connections.clone();
-        thread::spawn(move || {
-            let scheme = if tls.is_some() { "https" } else { "http" };
-            println!("[web] browser pad ready on {scheme}://0.0.0.0:{port} (local network only)");
+        let port = self.port;
+        self.thread = Some(thread::spawn(move || {
+            println!("[web] browser pad ready on http://0.0.0.0:{port} (local network only)");
             while !stop.load(Ordering::Relaxed) {
                 match listener.accept() {
                     Ok((socket, addr)) => {
                         // Windows inherits the listener's non-blocking mode on
-                        // accepted sockets. The request reader and rustls
-                        // adapter expect blocking I/O, so clear it here.
+                        // accepted sockets; the request reader expects blocking I/O.
                         let _ = socket.set_nonblocking(false);
                         let key = key.clone();
-                        let tls = tls.clone();
                         let host = host.clone();
                         let connections = connections.clone();
                         thread::spawn(move || {
-                            let stream = match &tls {
-                                None => PadStream::Plain(socket),
-                                Some(config) => match config.connection().and_then(|connection| {
-                                    TlsStream::new(socket, connection).map(PadStream::Tls)
-                                }) {
-                                    Ok(stream) => stream,
-                                    Err(error) => {
-                                        eprintln!("[web] TLS handshake setup failed: {error}");
-                                        return;
-                                    }
-                                },
-                            };
-                            handle_connection(stream, addr, key, host, connections);
+                            handle_connection(socket, addr, key, host, connections);
                         });
                     }
                     Err(ref err) if err.kind() == io::ErrorKind::WouldBlock => {
@@ -213,12 +151,13 @@ impl<H: WebHost> WebServer<H> {
                     Err(_) => break,
                 }
             }
-        })
+        }));
+        Ok(())
     }
 
     pub fn stop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        for thread in self.threads.drain(..) {
+        if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
         let active: Vec<ActiveConnection<H>> = {
@@ -243,7 +182,7 @@ impl<H: WebHost> Drop for WebServer<H> {
 }
 
 fn handle_connection<H: WebHost>(
-    mut socket: PadStream,
+    mut socket: TcpStream,
     addr: SocketAddr,
     key: String,
     host: Arc<H>,
@@ -364,7 +303,7 @@ impl Request {
     }
 }
 
-fn read_request(socket: &mut PadStream) -> io::Result<Request> {
+fn read_request(socket: &mut TcpStream) -> io::Result<Request> {
     let mut data = Vec::new();
     let mut buffer = [0u8; 4096];
     while !data.windows(4).any(|window| window == b"\r\n\r\n") {
@@ -397,7 +336,7 @@ fn read_request(socket: &mut PadStream) -> io::Result<Request> {
     })
 }
 
-fn plain(socket: &mut PadStream, status: u16, message: &str) {
+fn plain(socket: &mut TcpStream, status: u16, message: &str) {
     let reason = match status {
         400 => "Bad Request",
         401 => "Unauthorized",
@@ -530,7 +469,7 @@ fn http_date() -> String {
 
 fn run_websocket<H: WebHost>(
     connection: Arc<WsConnection>,
-    mut reader: PadStream,
+    mut reader: TcpStream,
     addr: SocketAddr,
     mode: &str,
     quality: u8,

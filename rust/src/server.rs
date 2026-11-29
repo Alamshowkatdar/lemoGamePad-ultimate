@@ -11,7 +11,6 @@ use crate::proto::{
     SLOT_ACCEPTED, SLOT_CANCELLED, SLOT_DECLINED, SLOT_TIMEOUT, SLOT_UNAVAILABLE,
 };
 use crate::qr;
-use crate::tls_stream::TlsConfig;
 use crate::util::{
     json_string, local_ips, now, pack_addresses, random_u32, safe_ip, status_file_path,
     uri_escape,
@@ -117,11 +116,8 @@ pub struct Server {
     qr_enabled: bool,
     wifi_qr: bool,
     web_port: u16,
-    web_plain_port: u16,
     web_key: String,
     web_mdns: String,
-    web_tls: Option<TlsConfig>,
-    web_android_tls: Option<TlsConfig>,
     web_enabled: bool,
     rumble_enabled: AtomicBool,
     running: AtomicBool,
@@ -215,22 +211,8 @@ impl Server {
             qr_enabled: config.qr,
             wifi_qr: config.wifi_qr,
             web_port: config.web_port,
-            web_plain_port: config.web_plain_port,
             web_key: config.web_key.clone(),
             web_mdns,
-            web_tls: if config.web_tls_cert.is_empty() {
-                None
-            } else {
-                Some(TlsConfig::load(&config.web_tls_cert, &config.web_tls_key)?)
-            },
-            web_android_tls: if config.web_android_tls_cert.is_empty() {
-                None
-            } else {
-                Some(TlsConfig::load(
-                    &config.web_android_tls_cert,
-                    &config.web_android_tls_key,
-                )?)
-            },
             web_enabled: config.web,
             rumble_enabled: AtomicBool::new(config.rumble),
             running: AtomicBool::new(true),
@@ -267,18 +249,7 @@ impl Server {
         if !self.web_enabled {
             return;
         }
-        let web = WebServer::new_with_tls(
-            self.web_port,
-            self.web_key.clone(),
-            self.clone(),
-            self.web_tls.clone(),
-        )
-        .with_plain_port(if self.web_plain_port == 0 {
-            None
-        } else {
-            Some(self.web_plain_port)
-        })
-        .with_second_tls(self.web_android_tls.clone());
+        let web = WebServer::new(self.web_port, self.web_key.clone(), self.clone());
         *self.web.lock().unwrap_or_else(|err| err.into_inner()) = Some(web);
     }
 
@@ -1789,7 +1760,7 @@ impl Server {
             .collect::<Vec<_>>()
             .join(",");
         let payload = format!(
-            "{{\"running\":{},\"port\":{},\"max_phones\":{},\"pad\":{},\"hostname\":{},\"video_port\":{},\"web_port\":{},\"web_plain_port\":{},\"web_tls\":{},\"web_android_tls\":{},\"web_key\":{},\"web_mdns\":{},\"locked\":{},\"host_slot\":{},\"problems\":[{}],\"peers\":[{}]}}",
+            "{{\"running\":{},\"port\":{},\"max_phones\":{},\"pad\":{},\"hostname\":{},\"video_port\":{},\"web_port\":{},\"web_key\":{},\"web_mdns\":{},\"locked\":{},\"host_slot\":{},\"problems\":[{}],\"peers\":[{}]}}",
             running,
             self.port,
             self.max_phones,
@@ -1803,13 +1774,6 @@ impl Server {
             } else {
                 "null".into()
             },
-            if self.web_enabled && self.web_plain_port != 0 {
-                self.web_plain_port.to_string()
-            } else {
-                "null".into()
-            },
-            self.web_tls.is_some(),
-            self.web_android_tls.is_some(),
             json_string(&self.web_key),
             json_string(&self.web_mdns),
             locked,
@@ -1886,19 +1850,8 @@ impl Server {
             println!("  PC IP        : {ip}");
         }
         if self.web_enabled {
-            let label = if self.web_tls.is_some() { "iOS Web pad " } else { "Web pad     " };
             for ip in &ips {
-                println!("  {label}: {}", self.web_url(ip, false));
-            }
-            if self.web_plain_port != 0 {
-                let label = if self.web_android_tls.is_some() {
-                    "Android HTTPS"
-                } else {
-                    "Android pad  "
-                };
-                for ip in &ips {
-                    println!("  {label}: {}", self.web_plain_url(ip, false));
-                }
+                println!("  Web pad     : {}", self.web_url(ip, false));
             }
         }
         println!("  {}", "-".repeat(58));
@@ -1910,23 +1863,8 @@ impl Server {
 
     // ------------------------------------------------------------------ display
     fn web_url(&self, ip: &str, auto: bool) -> String {
-        let scheme = if self.web_tls.is_some() { "https" } else { "http" };
         let host = if self.web_mdns.is_empty() { ip } else { &self.web_mdns };
-        let base = format!("{scheme}://{host}:{}/?k={}", self.web_port, uri_escape(&self.web_key));
-        if auto { format!("{base}&auto=1") } else { base }
-    }
-
-    fn web_plain_url(&self, ip: &str, auto: bool) -> String {
-        let scheme = if self.web_android_tls.is_some() {
-            "https"
-        } else {
-            "http"
-        };
-        let base = format!(
-            "{scheme}://{ip}:{}/?k={}",
-            self.web_plain_port,
-            uri_escape(&self.web_key)
-        );
+        let base = format!("http://{host}:{}/?k={}", self.web_port, uri_escape(&self.web_key));
         if auto { format!("{base}&auto=1") } else { base }
     }
 
@@ -1999,19 +1937,8 @@ impl Server {
             log::plain(format!("  PC IP        : {ip}"));
         }
         if self.web_enabled {
-            let label = if self.web_tls.is_some() { "iOS Web pad " } else { "Web pad     " };
             for ip in &ips {
-                log::plain(format!("  {label}: {}", self.web_url(ip, false)));
-            }
-            if self.web_plain_port != 0 {
-                let label = if self.web_android_tls.is_some() {
-                    "Android HTTPS"
-                } else {
-                    "Android pad  "
-                };
-                for ip in &ips {
-                    log::plain(format!("  {label}: {}", self.web_plain_url(ip, false)));
-                }
+                log::plain(format!("  Web pad     : {}", self.web_url(ip, false)));
             }
         }
         log::plain("");

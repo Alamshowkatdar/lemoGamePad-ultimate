@@ -21,7 +21,6 @@ import json
 import os
 import queue
 import socket
-import ssl
 import struct
 import sys
 import threading
@@ -56,13 +55,6 @@ STATIC = {
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
 }
-
-
-def build_tls_context(cert_path: str, key_path: str) -> ssl.SSLContext:
-    """Load a server certificate for HTTPS/WSS and iOS Service Workers."""
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(certfile=cert_path, keyfile=key_path)
-    return context
 
 
 def asset_dir() -> str:
@@ -114,15 +106,9 @@ class WebGamepadServer:
         on_vote: Optional[Callable] = None,
         on_lock: Optional[Callable] = None,
         party_state: Optional[Callable] = None,
-        tls_context: Optional[ssl.SSLContext] = None,
-        plain_port: Optional[int] = None,
-        android_tls_context: Optional[ssl.SSLContext] = None,
     ):
         self.port = port
         self.key = key
-        self.tls_context = tls_context
-        self.plain_port = int(plain_port) if plain_port else 0
-        self.android_tls_context = android_tls_context
         self.on_input = on_input
         self.on_ping = on_ping
         self.on_close = on_close
@@ -138,8 +124,8 @@ class WebGamepadServer:
         self.enabled = False
         self.error = ""
         self.running = False
-        self._httpd: list[ThreadingHTTPServer] = []
-        self._threads: list[threading.Thread] = []
+        self._httpd: Optional[ThreadingHTTPServer] = None
+        self._thread: Optional[threading.Thread] = None
         self._connections: set = set()
         self._connections_lock = threading.Lock()
         # Pad-mode connections by token, so the server can push a swap ask or
@@ -148,26 +134,19 @@ class WebGamepadServer:
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> None:
-        if any(thread.is_alive() for thread in self._threads):
+        if self._thread and self._thread.is_alive():
             return
         self.running = True
-        endpoints = [(self.port, self.tls_context)]
-        if self.plain_port and self.plain_port != self.port:
-            endpoints.append((self.plain_port, self.android_tls_context))
-        for port, tls_context in endpoints:
-            thread = threading.Thread(
-                target=self._serve,
-                args=((port, tls_context),),
-                name="lemo-web",
-                daemon=True,
-            )
-            self._threads.append(thread)
-            thread.start()
+        self._thread = threading.Thread(
+            target=self._serve, name="lemo-web", daemon=True
+        )
+        self._thread.start()
 
     def stop(self) -> None:
         self.running = False
-        httpd_list, self._httpd = self._httpd, []
-        for httpd in httpd_list:
+        httpd = self._httpd
+        self._httpd = None
+        if httpd is not None:
             try:
                 httpd.shutdown()
             except Exception:
@@ -180,29 +159,22 @@ class WebGamepadServer:
             connections, self._connections = list(self._connections), set()
         for connection in connections:
             connection.close()
-        threads, self._threads = self._threads, []
-        for thread in threads:
-            if thread.is_alive():
-                thread.join(timeout=1.0)
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=1.0)
 
-    def _serve(self, endpoint: tuple[int, Optional[ssl.SSLContext]]) -> None:
-        port, tls_context = endpoint
+    def _serve(self) -> None:
         try:
-            server_class = _TLSHTTPServer if tls_context else _QuietHTTPServer
-            httpd = server_class(("0.0.0.0", port), _Handler)
+            httpd = _QuietHTTPServer(("0.0.0.0", self.port), _Handler)
         except OSError as exc:
-            self.error = f"browser pad port {port} unavailable ({exc})"
+            self.error = f"browser pad port {self.port} unavailable ({exc})"
             self.log(f"browser pad disabled: {self.error}")
             return
         httpd.web = self
-        # Each listener may have its own certificate. Store it on the server so
-        # get_request() wraps sockets with this port's context, not the main one.
-        httpd.listener_tls_context = tls_context
         httpd.daemon_threads = True
-        self._httpd.append(httpd)
+        self._httpd = httpd
         self.enabled = True
-        scheme = "https" if tls_context else "http"
-        self.log(f"browser pad ready on {scheme}://0.0.0.0:{port} (local network only)")
+        self.log(f"browser pad ready on http://0.0.0.0:{self.port} (local network only)")
         try:
             httpd.serve_forever(poll_interval=0.25)
         except Exception as exc:  # pragma: no cover - socket torn down
@@ -212,7 +184,6 @@ class WebGamepadServer:
             self.enabled = False
             try:
                 httpd.server_close()
-                self._httpd.remove(httpd)
             except Exception:
                 pass
 
@@ -335,19 +306,6 @@ class _QuietHTTPServer(ThreadingHTTPServer):
         # A browser closing a tab is not an error. Logging a traceback for
         # every disconnect would bury the useful console lines.
         pass
-
-
-class _TLSHTTPServer(_QuietHTTPServer):
-    def get_request(self):
-        raw, address = super().get_request()
-        context = self.listener_tls_context  # type: ignore[attr-defined]
-        if context is None:
-            return raw, address
-        try:
-            return context.wrap_socket(raw, server_side=True), address
-        except (OSError, ssl.SSLError):
-            raw.close()
-            raise
 
 
 class _Handler(BaseHTTPRequestHandler):
