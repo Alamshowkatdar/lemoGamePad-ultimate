@@ -227,12 +227,14 @@ jobs:
           python-version: "3.12"
 
       - name: Set up pinned Rust
-        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+        run: rustup toolchain install "$env:RUST_TOOLCHAIN" --profile minimal
 
       - name: Build, smoke-test and package with the shared entrypoint
         env:
           EXPECTED: ${{ github.event.release.tag_name }}
-        run: python tools/build_release.py --target windows --android skip --skip-tests --expected "${EXPECTED#v}"
+        run: |
+          $expected = $env:EXPECTED.TrimStart('v')
+          python tools/build_release.py --target windows --android skip --skip-tests --expected $expected
 
       - name: Attach Windows artifacts to the release
         env:
