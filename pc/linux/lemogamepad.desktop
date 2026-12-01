@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=lemoGamePad ultimate
+Comment=Gamepad receiver and desktop control panel
+Exec=lemogamepad
+Icon=lemogamepad
+Terminal=false
+Categories=Game;Utility;
+StartupNotify=false

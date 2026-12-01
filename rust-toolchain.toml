@@ -1,0 +1,6 @@
+# Keep local and CI builds on the same stable channel. CI installs the exact
+# rustc version recorded in docs/BUILDING.md; the generated manifest records the
+# compiler actually used for each artifact.
+[toolchain]
+channel = "stable"
+profile = "minimal"

@@ -43,9 +43,8 @@
 - Screen preview: a TCP server on control port + 1 sends
   `u32 big-endian length + JPEG bytes` frames; the phone decodes them into the PiP
   view.
-- QR pairing payload: `vpad://connect?h=<ip>&p=<port>&n=<hostname>`. Guest
-  codes append `&a=1`, which makes the app force AUTO so the PC assigns the next
-  free pad. The app also accepts plain `1.2.3.4:9876` text.
+- QR pairing payload: `vpad://connect?h=<ip>&p=<port>&n=<hostname>`. The app
+  also accepts plain `1.2.3.4:9876` text.
 
 ### Browser pad transport
 

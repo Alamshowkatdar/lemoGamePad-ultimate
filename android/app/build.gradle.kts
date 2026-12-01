@@ -13,13 +13,15 @@ val keystoreProps = Properties().apply {
 android {
     namespace = "com.alamshowkat.lemogamepad"
     compileSdk = 34
+    // AGP 9.5.1 requires Build Tools 36+; pin it so CI and local builds agree.
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.alamshowkat.lemogamepad"
         minSdk = 24
         targetSdk = 34
-        versionCode = 48
-        versionName = "2.2.10"
+        versionCode = 49
+        versionName = "2.2.11"
     }
 
     signingConfigs {

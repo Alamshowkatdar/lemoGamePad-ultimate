@@ -322,12 +322,9 @@
     turbo: { hint: "Continuous ~60 Hz \u2014 lowest browser latency, more battery" },
   };
 
-  // The PC prints a second browser QR with &auto=1 for guests. It only changes
-  // this tab's in-memory seat request; the stored preference is left alone.
   // The key is also cached so a saved Home Screen icon (whose start_url has no
   // query string) can still open the pad when the PC is offline.
   const JOIN_PARAMS = new URLSearchParams(location.search);
-  const AUTO_JOIN = JOIN_PARAMS.get("auto") === "1";
   const URL_KEY = JOIN_PARAMS.get("k") || "";
   const PAIR_KEY = /^[A-Za-z0-9_-]{8,64}$/.test(URL_KEY)
     ? URL_KEY
@@ -347,7 +344,7 @@
     rate: ["eco", "standard", "turbo"].includes(readPref(PREF.rate, ""))
       ? readPref(PREF.rate, "standard")
       : "standard",
-    slot: AUTO_JOIN ? 0 : Math.max(0, Math.min(MAX_PLAYERS, readNumber(PREF.slot, 0))),
+    slot: Math.max(0, Math.min(MAX_PLAYERS, readNumber(PREF.slot, 0))),
     screen: readBool(PREF.screen, false),
     screenSmall: readBool(PREF.screenSmall, true),
     screenQuality: Math.max(0, Math.min(2, readNumber(PREF.screenQuality, 1))),
@@ -2169,7 +2166,7 @@
   });
 
   // ------------------------------------------------------------------ network
-  const VERSION = "2.2.10";
+  const VERSION = "2.2.11";
   let socket = null;
   let connected = false;
   let manualOffline = false;
@@ -2282,9 +2279,37 @@
         screenAvailable = Boolean(message.screen);
         partyLocked = Boolean(message.locked);
         isHost = Boolean(message.host);
+        const lanIps = Array.isArray(message.ips) ? message.ips.map(String) : [];
+        const currentHost = location.hostname;
+        const localTest = currentHost === "localhost" || currentHost === "127.0.0.1" || currentHost === "::1";
+        if (
+          lanIps.length &&
+          typeof message.url === "string" &&
+          currentHost &&
+          !localTest &&
+          !lanIps.includes(currentHost)
+        ) {
+          let label = currentHost;
+          try {
+            label = new URL(message.url).host;
+          } catch (_error) {
+            /* keep the address from the current page */
+          }
+          showNetworkNotice(message.url, label);
+        }
         updateStatus();
         syncSheet();
         syncSlotChips();
+      } else if (message.t === "net") {
+        let label = location.host;
+        if (typeof message.u === "string") {
+          try {
+            label = new URL(message.u).host;
+          } catch (_error) {
+            /* show the current host when the hint is malformed */
+          }
+        }
+        showNetworkNotice(message.u, label);
       } else if (message.t === "s") {
         assignedSlot = Math.max(0, Number(message.n) || 0);
         updateStatus();
@@ -2601,7 +2626,10 @@
   // Safari only allows on HTTPS — plain LAN http:// stays online-only.
   const offlineBanner = $("#offline-banner");
   const offlineLabel = $("#offline-label");
+  const networkCard = $("#network-card");
+  const networkText = $("#network-text");
   const iosHomeCard = $("#ios-home-card");
+  let networkNoticeUrl = "";
   let everConnected = false;
   let iosHomeShown = false;
   let iosHomeTimer = 0;
@@ -2621,6 +2649,20 @@
             ? "PC OFFLINE \u00b7 RECONNECTING"
             : "WAITING FOR PC \u00b7 PAD READY";
     offlineBanner.hidden = false;
+  }
+
+  function showNetworkNotice(url, host) {
+    if (typeof url !== "string" || !/^http:\/\/\S+/i.test(url)) return;
+    networkNoticeUrl = url;
+    const label = host || location.host;
+    networkText.textContent =
+      `The PC is now at ${label}. Copy the new link and add it to Home Screen again.`;
+    networkCard.hidden = false;
+  }
+
+  function dismissNetworkNotice() {
+    networkCard.hidden = true;
+    networkNoticeUrl = "";
   }
 
   function registerServiceWorker() {
@@ -3024,10 +3066,9 @@
     if (code === 1) {
       if (slot > 0) {
         // Keep the new seat in the live status so the next input frame cannot
-        // claim the old pad. A guest QR tab stays temporary: do not turn its
-        // assigned seat into a permanent preference.
+        // claim the old pad, and remember it for the next visit.
         prefs.slot = slot;
-        if (!AUTO_JOIN) savePref(PREF.slot, slot);
+        savePref(PREF.slot, slot);
         assignedSlot = slot;
         lastSnapshot = "";
         toast(`Swapped \u2014 now P${slot}`);
@@ -3064,7 +3105,7 @@
   }
 
   function refreshSlotChips() {
-    const lockedForGuest = partyLocked && !isHost;
+    const lockedForOther = partyLocked && !isHost;
     for (const button of slotRow.querySelectorAll("[data-slot]")) {
       const slot = Number(button.dataset.slot);
       const selected = slot === prefs.slot;
@@ -3073,9 +3114,9 @@
       button.classList.toggle("on", selected);
       button.classList.toggle("assigned", isAssigned && !selected);
       button.classList.toggle("pending", isPending && !selected);
-      button.classList.toggle("locked", lockedForGuest);
+      button.classList.toggle("locked", lockedForOther);
       button.setAttribute("aria-pressed", selected ? "true" : "false");
-      button.setAttribute("aria-disabled", lockedForGuest ? "true" : "false");
+      button.setAttribute("aria-disabled", lockedForOther ? "true" : "false");
     }
   }
 
@@ -4142,6 +4183,13 @@
     $("#help-open").addEventListener("click", showHelpCentre);
     $("#connection-doctor").addEventListener("click", showConnectionDoctor);
     $("#offline-reconnect").addEventListener("click", () => reconnectBtn.click());
+    $("#network-copy").addEventListener("click", async () => {
+      if (!networkNoticeUrl) return;
+      const ok = await copyText(networkNoticeUrl);
+      toast(ok ? "New pad link copied" : "Could not copy automatically — select the address bar");
+    });
+    $("#network-later").addEventListener("click", dismissNetworkNotice);
+    $("#network-close").addEventListener("click", dismissNetworkNotice);
     $("#ios-home-got-it").addEventListener("click", () => dismissIosHome(true));
     $("#ios-home-later").addEventListener("click", () => dismissIosHome(false));
     $("#ios-home-close").addEventListener("click", () => dismissIosHome(false));

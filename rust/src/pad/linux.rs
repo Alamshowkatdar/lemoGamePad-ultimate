@@ -230,14 +230,7 @@ impl LinuxVirtualPad {
             unsafe { set_bit(fd.as_raw_fd(), 101, i32::from(code))? } // UI_SET_KEYBIT
         }
         for code in [
-            ABS_X,
-            ABS_Y,
-            ABS_RX,
-            ABS_RY,
-            ABS_Z,
-            ABS_RZ,
-            ABS_HAT0X,
-            ABS_HAT0Y,
+            ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y,
         ] {
             unsafe { set_bit(fd.as_raw_fd(), 103, i32::from(code))? }
         }
@@ -305,13 +298,8 @@ impl LinuxVirtualPad {
             gain: 0xFFFF,
             ..FfState::default()
         }));
-        let (rumble_error, ff_thread) = start_ff(
-            fd.as_raw_fd(),
-            running.clone(),
-            ff.clone(),
-            rumble,
-            slot,
-        );
+        let (rumble_error, ff_thread) =
+            start_ff(fd.as_raw_fd(), running.clone(), ff.clone(), rumble, slot);
 
         Ok(Self {
             fd,
@@ -360,7 +348,9 @@ impl VirtualPad for LinuxVirtualPad {
         }
         let mut changed = false;
         for index in 0..self.buttons.map.len() {
-            let Some(code) = self.buttons.map[index] else { continue };
+            let Some(code) = self.buttons.map[index] else {
+                continue;
+            };
             let pressed = state.buttons & (1 << index) != 0;
             if self.put(EV_KEY, code, i32::from(pressed)).is_err() {
                 self.fail("uinput write failed");
@@ -561,13 +551,8 @@ fn start_ff(
             });
         }
         while running.load(Ordering::Relaxed) {
-            let ready = unsafe {
-                libc::poll(
-                    pollfds.as_mut_ptr(),
-                    pollfds.len() as libc::nfds_t,
-                    100,
-                )
-            };
+            let ready =
+                unsafe { libc::poll(pollfds.as_mut_ptr(), pollfds.len() as libc::nfds_t, 100) };
             if ready <= 0 {
                 expire_effects(&ff, &rumble, slot);
                 continue;
@@ -632,13 +617,7 @@ fn try_open_event_node(dir: &str) -> Option<File> {
 fn read_raw_requests(fd: i32, ff: &Arc<Mutex<FfState>>, rumble: &Sender<RumbleEvent>, slot: usize) {
     let size = mem::size_of::<InputEvent>();
     let mut buffer = [0u8; 24 * 32];
-    let count = unsafe {
-        libc::read(
-            fd,
-            buffer.as_mut_ptr() as *mut libc::c_void,
-            buffer.len(),
-        )
-    };
+    let count = unsafe { libc::read(fd, buffer.as_mut_ptr() as *mut libc::c_void, buffer.len()) };
     if count <= 0 {
         return;
     }
@@ -747,9 +726,9 @@ fn read_device_events(
             if let Some(effect) = state.effects.get_mut(&i32::from(event.code)) {
                 effect.playing = event.value != 0;
                 effect.ends_at = if effect.playing && effect.length > 0 {
-                    effect
-                        .ends_at
-                        .or(Some(Instant::now() + Duration::from_millis(u64::from(effect.length))))
+                    effect.ends_at.or(Some(
+                        Instant::now() + Duration::from_millis(u64::from(effect.length)),
+                    ))
                 } else {
                     None
                 };

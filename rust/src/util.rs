@@ -36,6 +36,19 @@ pub fn status_file_path() -> PathBuf {
     home.join(".lmgb-server-status.json")
 }
 
+/// Stable, per-user browser key file. A relative CLI override is still allowed;
+/// the default lives in the home directory so launches from different shortcuts
+/// keep the same pairing key.
+pub fn default_web_key_file() -> String {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    home.join("lemoGamePad-web.key")
+        .to_string_lossy()
+        .into_owned()
+}
+
 pub fn json_string(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
@@ -206,7 +219,14 @@ pub fn valid_web_key(key: &str) -> bool {
 pub fn generate_web_key() -> String {
     let mut bytes = [0u8; 8];
     if read_random(&mut bytes).is_err() {
-        bytes = random_u32().to_le_bytes().iter().copied().chain(random_u32().to_le_bytes()).collect::<Vec<_>>().try_into().unwrap();
+        bytes = random_u32()
+            .to_le_bytes()
+            .iter()
+            .copied()
+            .chain(random_u32().to_le_bytes())
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap();
     }
     base64_url(&bytes).trim_end_matches('=').to_string()
 }
@@ -252,7 +272,12 @@ pub fn resolve_web_key(explicit: &str, path: &str) -> String {
         }
     }
     #[cfg(not(unix))]
-    if let Ok(mut handle) = OpenOptions::new().write(true).create(true).truncate(true).open(file) {
+    if let Ok(mut handle) = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(file)
+    {
         let _ = writeln!(handle, "{key}");
         return key;
     }
@@ -310,8 +335,9 @@ pub fn sha1(data: &[u8]) -> [u8; 20] {
             *word = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
         }
         for index in 16..80 {
-            words[index] = (words[index - 3] ^ words[index - 8] ^ words[index - 14] ^ words[index - 16])
-                .rotate_left(1);
+            words[index] =
+                (words[index - 3] ^ words[index - 8] ^ words[index - 14] ^ words[index - 16])
+                    .rotate_left(1);
         }
         let (mut a, mut b, mut c, mut d, mut e) = (h[0], h[1], h[2], h[3], h[4]);
         for (index, word) in words.iter().enumerate() {
@@ -410,7 +436,10 @@ pub fn json_value(text: &str, key: &str) -> Option<String> {
             Some(b'n') if text[start..].starts_with("null") => return Some("null".into()),
             Some(b'-' | b'0'..=b'9') => {
                 while cursor < bytes.len()
-                    && matches!(bytes[cursor], b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')
+                    && matches!(
+                        bytes[cursor],
+                        b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E'
+                    )
                 {
                     cursor += 1;
                 }
@@ -460,7 +489,10 @@ pub fn json_raw_value(text: &str, key: &str) -> Option<String> {
             Some(b'n') if text[start..].starts_with("null") => return Some("null".into()),
             Some(b'-' | b'0'..=b'9') => {
                 while cursor < bytes.len()
-                    && matches!(bytes[cursor], b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')
+                    && matches!(
+                        bytes[cursor],
+                        b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E'
+                    )
                 {
                     cursor += 1;
                 }
@@ -539,7 +571,9 @@ fn unescape(value: &str) -> String {
 
 pub fn json_int(value: Option<&str>, fallback: i64) -> i64 {
     let Some(value) = value else { return fallback };
-    let Ok(number) = value.parse::<f64>() else { return fallback };
+    let Ok(number) = value.parse::<f64>() else {
+        return fallback;
+    };
     if !number.is_finite() {
         return fallback;
     }
@@ -611,9 +645,15 @@ mod tests {
     #[test]
     fn json_raw_value_preserves_json_types() {
         let message = r#"{"t":"p","c":[1,true,null],"ok":false,"s":"hi there"}"#;
-        assert_eq!(json_raw_value(message, "c").as_deref(), Some("[1,true,null]"));
+        assert_eq!(
+            json_raw_value(message, "c").as_deref(),
+            Some("[1,true,null]")
+        );
         assert_eq!(json_raw_value(message, "ok").as_deref(), Some("false"));
-        assert_eq!(json_raw_value(message, "s").as_deref(), Some("\"hi there\""));
+        assert_eq!(
+            json_raw_value(message, "s").as_deref(),
+            Some("\"hi there\"")
+        );
         assert_eq!(json_raw_value(message, "missing"), None);
     }
 
@@ -627,5 +667,12 @@ mod tests {
     #[test]
     fn uri_escape_matches_python_quote_plus() {
         assert_eq!(uri_escape("a b/c+d?e"), "a+b%2Fc%2Bd%3Fe");
+    }
+
+    #[test]
+    fn default_web_key_file_is_project_named() {
+        let path = default_web_key_file();
+        assert!(path.ends_with("lemoGamePad-web.key"), "{path}");
+        assert!(!path.is_empty());
     }
 }

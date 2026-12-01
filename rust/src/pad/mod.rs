@@ -5,8 +5,7 @@ use crate::proto::InputState;
 use std::sync::mpsc::Sender;
 
 #[cfg(target_os = "windows")]
-pub const VIGEM_PAGE: &str =
-    "https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0";
+pub const VIGEM_PAGE: &str = "https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0";
 
 /// ViGEm's success value is not zero. Treating 0 as success makes every
 /// successful call look like a driver failure.
@@ -99,11 +98,7 @@ impl VirtualPad for MissingPad {
     fn close(&mut self) {}
 }
 
-pub fn create_pad(
-    kind: &str,
-    rumble: Sender<RumbleEvent>,
-    slot: usize,
-) -> Box<dyn VirtualPad> {
+pub fn create_pad(kind: &str, rumble: Sender<RumbleEvent>, slot: usize) -> Box<dyn VirtualPad> {
     #[cfg(target_os = "linux")]
     {
         match LinuxVirtualPad::new(kind, rumble, slot) {
@@ -185,10 +180,7 @@ fn win_driver_status() -> (bool, String) {
     if ok {
         (true, "OK (virtual gamepad driver installed)".to_string())
     } else {
-        (
-            false,
-            format!("install ViGEmBus once from {VIGEM_PAGE}"),
-        )
+        (false, format!("install ViGEmBus once from {VIGEM_PAGE}"))
     }
 }
 

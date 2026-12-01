@@ -60,7 +60,10 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 fn value_after(lines: &str, marker: &str) -> String {
     for line in lines.lines() {
         let line = line.trim();
-        if line.to_ascii_lowercase().starts_with(&marker.to_ascii_lowercase()) {
+        if line
+            .to_ascii_lowercase()
+            .starts_with(&marker.to_ascii_lowercase())
+        {
             if let Some((_, value)) = line.split_once(':') {
                 return value.trim().trim_matches('"').to_owned();
             }
@@ -87,24 +90,45 @@ fn platform_detect() -> Result<Wifi, String> {
     }
     let key_mgmt = output(
         "nmcli",
-        &["-g", "802-11-wireless-security.key-mgmt", "connection", "show", &ssid],
+        &[
+            "-g",
+            "802-11-wireless-security.key-mgmt",
+            "connection",
+            "show",
+            &ssid,
+        ],
     )
     .unwrap_or_default();
     if key_mgmt.contains("802-1x") {
         return Err("the active network uses enterprise authentication".into());
     }
     if key_mgmt.trim().is_empty() || key_mgmt.trim() == "none" {
-        return Ok(Wifi { ssid, password: String::new(), hidden: false });
+        return Ok(Wifi {
+            ssid,
+            password: String::new(),
+            hidden: false,
+        });
     }
     let password = output(
         "nmcli",
-        &["-s", "-g", "802-11-wireless-security.psk", "connection", "show", &ssid],
+        &[
+            "-s",
+            "-g",
+            "802-11-wireless-security.psk",
+            "connection",
+            "show",
+            &ssid,
+        ],
     )
     .unwrap_or_default();
     if password.trim().is_empty() {
         return Err("the saved Wi-Fi password is not readable".into());
     }
-    Ok(Wifi { ssid, password: password.trim().to_owned(), hidden: false })
+    Ok(Wifi {
+        ssid,
+        password: password.trim().to_owned(),
+        hidden: false,
+    })
 }
 
 #[cfg(target_os = "windows")]
@@ -116,15 +140,26 @@ fn platform_detect() -> Result<Wifi, String> {
         return Err("no active Wi-Fi connection".into());
     }
     let profile_name = format!("name={ssid}");
-    let profile = output("netsh", &["wlan", "show", "profile", &profile_name, "key=clear"])
-        .unwrap_or_default();
+    let profile = output(
+        "netsh",
+        &["wlan", "show", "profile", &profile_name, "key=clear"],
+    )
+    .unwrap_or_default();
     let password = value_after(&profile, "Key Content");
     if !password.is_empty() {
-        return Ok(Wifi { ssid, password, hidden: false });
+        return Ok(Wifi {
+            ssid,
+            password,
+            hidden: false,
+        });
     }
     let auth = value_after(&profile, "Authentication").to_ascii_lowercase();
     if auth.contains("open") || auth.is_empty() {
-        return Ok(Wifi { ssid, password: String::new(), hidden: false });
+        return Ok(Wifi {
+            ssid,
+            password: String::new(),
+            hidden: false,
+        });
     }
     Err("the Wi-Fi key needs Administrator access or enterprise authentication".into())
 }
@@ -182,12 +217,17 @@ mod tests {
 
     #[test]
     fn payload_matches_station_qr_format() {
-        let wifi = Wifi { ssid: "Office;5G".into(), password: "p:a\\ss".into(), hidden: false };
-        assert_eq!(
-            wifi.payload(),
-            r#"WIFI:T:WPA;S=Office\;5G;P=p\:a\\ss;;"#
-        );
-        let open = Wifi { ssid: "Guest".into(), password: String::new(), hidden: true };
+        let wifi = Wifi {
+            ssid: "Office;5G".into(),
+            password: "p:a\\ss".into(),
+            hidden: false,
+        };
+        assert_eq!(wifi.payload(), r#"WIFI:T:WPA;S=Office\;5G;P=p\:a\\ss;;"#);
+        let open = Wifi {
+            ssid: "Guest".into(),
+            password: String::new(),
+            hidden: true,
+        };
         assert_eq!(open.payload(), "WIFI:T:nopass;S=Guest;H=true;;");
     }
 }

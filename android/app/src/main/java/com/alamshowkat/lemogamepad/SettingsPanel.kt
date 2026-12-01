@@ -855,8 +855,8 @@ class SettingsPanel(
         }
         card.addView(slotLine)
 
-        // Host-only seat lock. Guests can still claim a free pad (so a late
-        // arrival joins correctly) but cannot move or swap occupied pads.
+        // Host-only seat lock. Other players can still claim a free pad (so a
+        // late arrival joins correctly) but cannot move or swap occupied pads.
         partyLockBtn = action("LOCK PARTY", primary = false) {
             // PONG carries the confirmed lock bit; refreshLink() is called from
             // onPartyState so the label cannot claim a state the PC rejected.
@@ -2451,11 +2451,11 @@ class SettingsPanel(
         val want = link.wantSlot
         val assigned = link.assignedSlot
         val pending = link.pendingSwapTarget()
-        val lockedForGuest = link.partyLocked && !link.isHost
+        val lockedForOther = link.partyLocked && !link.isHost
         var signature = ((want + 1) * 37 + (assigned + 1)) * 31 + t.accent
         signature = signature * 31 + t.ok
         signature = signature * 31 + (pending + 1)
-        signature = signature * 31 + if (lockedForGuest) 1 else 0
+        signature = signature * 31 + if (lockedForOther) 1 else 0
         if (::partyLockBtn.isInitialized) {
             partyLockBtn.visibility =
                 if (link.connected && link.isHost) View.VISIBLE else View.GONE
@@ -2468,7 +2468,7 @@ class SettingsPanel(
                 val isAssigned = slot != 0 && slot == assigned
                 val isPending = slot != 0 && slot == pending
                 chipView.alpha = when {
-                    lockedForGuest -> 0.45f
+                    lockedForOther -> 0.45f
                     !selected && want != 0 && !isAssigned && !isPending -> 0.72f
                     else -> 1f
                 }
@@ -2507,7 +2507,7 @@ class SettingsPanel(
         slotLine.text = when {
             link.host == null -> "AUTO takes the next free pad."
             !link.connected -> "Waiting for the PC…"
-            lockedForGuest -> "Party locked — your seat is frozen."
+            lockedForOther -> "Party locked — your seat is frozen."
             assigned <= 0 -> "Waiting for the PC to assign a pad…"
             link.partyLocked && link.isHost -> "Party locked — you can still change seats."
             pending > 0 -> "Asked P$pending — waiting for their answer…"

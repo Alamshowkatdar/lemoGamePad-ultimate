@@ -1,4 +1,27 @@
+use std::process::Command;
+
+fn short_git_sha() -> String {
+    Command::new("git")
+        .args(["rev-parse", "--short=12", "HEAD"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|sha| sha.trim().to_string())
+        .filter(|sha| !sha.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
 fn main() {
+    // Embed build identity in both binaries so --version and the panel's About
+    // section refer to the exact source that was compiled.
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "unknown".into());
+    let git_sha = short_git_sha();
+    println!("cargo:rustc-env=LMBG_VERSION={version}");
+    println!("cargo:rustc-env=LMBG_GIT_SHA={git_sha}");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
+    println!("cargo:rerun-if-changed=../.git/HEAD");
+
     // The ViGEm client is only needed by the Windows pad backend. Building it
     // into the EXE avoids a separate ViGEmClient.dll at runtime.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

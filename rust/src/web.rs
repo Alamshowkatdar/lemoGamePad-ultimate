@@ -14,7 +14,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const UNAUTHORIZED: &str = "Pairing link is not valid.\nOpen the browser pad URL printed by lemoGamePad-server.\n";
+const UNAUTHORIZED: &str =
+    "Pairing link is not valid.\nOpen the browser pad URL printed by lemoGamePad-server.\n";
 const MAX_PAYLOAD: usize = 64 * 1024;
 const MAX_SCREEN_FRAME: usize = 4 * 1024 * 1024;
 
@@ -37,6 +38,9 @@ pub trait WebHost: Send + Sync + 'static {
     fn lock(&self, token: u32, enabled: bool);
     fn party_state(&self) -> (bool, Option<u32>);
     fn server_name(&self) -> String;
+    /// Current LAN pad URL, used to warn open tabs after a DHCP move.
+    fn current_web_url(&self) -> String;
+    fn lan_ips(&self) -> Vec<String>;
     fn max_players(&self) -> usize;
     fn screen_info(&self) -> Option<(u16, u32, u32)>;
     fn log(&self, message: String);
@@ -95,6 +99,7 @@ impl WsConnection {
 struct ActiveConnection<H: WebHost> {
     id: u64,
     token: u32,
+    mode: String,
     connection: Arc<WsConnection>,
     host: Arc<H>,
 }
@@ -155,6 +160,24 @@ impl<H: WebHost> WebServer<H> {
         Ok(())
     }
 
+    /// Server-originated notice for open browser pads. Screen sockets are
+    /// skipped; the pad UI renders only the `net` message type.
+    pub fn broadcast_json(&self, message: &str) {
+        let targets: Vec<Arc<WsConnection>> = {
+            let list = self
+                .connections
+                .lock()
+                .unwrap_or_else(|err| err.into_inner());
+            list.iter()
+                .filter(|entry| entry.mode == "pad")
+                .map(|entry| entry.connection.clone())
+                .collect()
+        };
+        for connection in targets {
+            connection.send_json(message);
+        }
+    }
+
     pub fn stop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
@@ -210,7 +233,10 @@ fn handle_connection<H: WebHost>(
             plain(&mut socket, 401, UNAUTHORIZED);
             return;
         }
-        if !request.header("upgrade").is_some_and(|value| value.eq_ignore_ascii_case("websocket")) {
+        if !request
+            .header("upgrade")
+            .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
+        {
             plain(&mut socket, 400, "Expected a WebSocket upgrade\n");
             return;
         }
@@ -223,7 +249,11 @@ fn handle_connection<H: WebHost>(
             return;
         };
         if !origin_ok(&request, path) {
-            plain(&mut socket, 403, "Cross-site browser control is not allowed\n");
+            plain(
+                &mut socket,
+                403,
+                "Cross-site browser control is not allowed\n",
+            );
             return;
         }
         let accept = websocket_accept(ws_key);
@@ -309,14 +339,24 @@ fn read_request(socket: &mut TcpStream) -> io::Result<Request> {
     while !data.windows(4).any(|window| window == b"\r\n\r\n") {
         let count = socket.read(&mut buffer)?;
         if count == 0 {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "request closed"));
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "request closed",
+            ));
         }
         data.extend_from_slice(&buffer[..count]);
         if data.len() > MAX_PAYLOAD {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "request too large"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "request too large",
+            ));
         }
     }
-    let end = data.windows(4).position(|window| window == b"\r\n\r\n").unwrap() + 4;
+    let end = data
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap()
+        + 4;
     let text = String::from_utf8_lossy(&data[..end]);
     let mut lines = text.split("\r\n");
     let first = lines.next().unwrap_or_default();
@@ -364,7 +404,10 @@ fn origin_ok(request: &Request, _path: &str) -> bool {
     let host = request.header("host").unwrap_or_default();
     let origin = origin.trim_end_matches('/');
     let (scheme, netloc) = match origin.split_once("://") {
-        Some((scheme, rest)) => (scheme.to_ascii_lowercase(), rest.split('/').next().unwrap_or("")),
+        Some((scheme, rest)) => (
+            scheme.to_ascii_lowercase(),
+            rest.split('/').next().unwrap_or(""),
+        ),
         None => return false,
     };
     (scheme == "http" || scheme == "https") && netloc.eq_ignore_ascii_case(host)
@@ -484,6 +527,7 @@ fn run_websocket<H: WebHost>(
         .push(ActiveConnection {
             id,
             token,
+            mode: mode.to_string(),
             connection: connection.clone(),
             host: host.clone(),
         });
@@ -503,8 +547,15 @@ fn run_websocket<H: WebHost>(
         host.log(format!("browser connected: {}", addr.ip()));
         let (locked, host_token) = host.party_state();
         let name = json_escape(&host.server_name());
+        let url = json_escape(&host.current_web_url());
+        let ips = host
+            .lan_ips()
+            .iter()
+            .map(|ip| format!("\"{}\"", json_escape(ip)))
+            .collect::<Vec<_>>()
+            .join(",");
         connection.send_json(&format!(
-            "{{\"t\":\"h\",\"n\":\"{name}\",\"max\":{},\"screen\":{},\"locked\":{},\"host\":{}}}",
+            "{{\"t\":\"h\",\"n\":\"{name}\",\"max\":{},\"screen\":{},\"locked\":{},\"host\":{},\"url\":\"{url}\",\"ips\":[{ips}]}}",
             host.max_players(),
             host.screen_info().is_some(),
             locked,
@@ -581,11 +632,19 @@ fn dispatch_message<H: WebHost>(
     connection: &Arc<WsConnection>,
     host: &Arc<H>,
 ) {
-    let Ok(text) = std::str::from_utf8(payload) else { return };
+    let Ok(text) = std::str::from_utf8(payload) else {
+        return;
+    };
     let kind = json_value(text, "t").unwrap_or_default();
     if mode == "screen" {
         if kind == "q" {
-            let quality = clamp(json_value(text, "q").and_then(|v| v.parse().ok()).unwrap_or(0), 0, 2) as u8;
+            let quality = clamp(
+                json_value(text, "q")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0),
+                0,
+                2,
+            ) as u8;
             Relay::set_quality(token, quality);
         }
         return;
@@ -609,21 +668,48 @@ fn dispatch_message<H: WebHost>(
         return;
     }
     if kind == "vote" {
-        let id = clamp(json_int(json_value(text, "id").as_deref(), 0), 0, i64::from(u32::MAX)) as u32;
-        host.vote(token, id, json_bool(json_value(text, "ok").as_deref(), false));
+        let id = clamp(
+            json_int(json_value(text, "id").as_deref(), 0),
+            0,
+            i64::from(u32::MAX),
+        ) as u32;
+        host.vote(
+            token,
+            id,
+            json_bool(json_value(text, "ok").as_deref(), false),
+        );
         return;
     }
     if kind == "lock" {
         host.lock(token, json_bool(json_value(text, "on").as_deref(), false));
         return;
     }
-    let seq = connection.seq.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+    let seq = connection
+        .seq
+        .fetch_add(1, Ordering::Relaxed)
+        .wrapping_add(1);
     let state = InputState {
         buttons: clamp(json_int(json_value(text, "b").as_deref(), 0), 0, 0x1FFFF) as u32,
-        lx: clamp(json_int(json_value(text, "lx").as_deref(), 0), -32768, 32767) as i16,
-        ly: clamp(json_int(json_value(text, "ly").as_deref(), 0), -32768, 32767) as i16,
-        rx: clamp(json_int(json_value(text, "rx").as_deref(), 0), -32768, 32767) as i16,
-        ry: clamp(json_int(json_value(text, "ry").as_deref(), 0), -32768, 32767) as i16,
+        lx: clamp(
+            json_int(json_value(text, "lx").as_deref(), 0),
+            -32768,
+            32767,
+        ) as i16,
+        ly: clamp(
+            json_int(json_value(text, "ly").as_deref(), 0),
+            -32768,
+            32767,
+        ) as i16,
+        rx: clamp(
+            json_int(json_value(text, "rx").as_deref(), 0),
+            -32768,
+            32767,
+        ) as i16,
+        ry: clamp(
+            json_int(json_value(text, "ry").as_deref(), 0),
+            -32768,
+            32767,
+        ) as i16,
         l2: clamp(json_int(json_value(text, "l2").as_deref(), 0), 0, 255) as u8,
         r2: clamp(json_int(json_value(text, "r2").as_deref(), 0), 0, 255) as u8,
         battery: 100,
@@ -638,10 +724,7 @@ fn dispatch_message<H: WebHost>(
     }
 }
 
-fn read_frame<R: Read>(
-    mut socket: R,
-    scratch: &mut Vec<u8>,
-) -> io::Result<(bool, u8, Vec<u8>)> {
+fn read_frame<R: Read>(mut socket: R, scratch: &mut Vec<u8>) -> io::Result<(bool, u8, Vec<u8>)> {
     let mut head = [0u8; 2];
     socket.read_exact(&mut head)?;
     let fin = head[0] & 0x80 != 0;
@@ -658,7 +741,10 @@ fn read_frame<R: Read>(
         length = u64::from_be_bytes(bytes) as usize;
     }
     if length > MAX_PAYLOAD || !masked {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "bad websocket frame"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "bad websocket frame",
+        ));
     }
     let mut mask = [0u8; 4];
     socket.read_exact(&mut mask)?;
@@ -683,12 +769,7 @@ struct Relay {
 }
 
 impl Relay {
-    fn start(
-        token: u32,
-        connection: Arc<WsConnection>,
-        endpoint: (u16, u32, u32),
-        quality: u8,
-    ) {
+    fn start(token: u32, connection: Arc<WsConnection>, endpoint: (u16, u32, u32), quality: u8) {
         let (port, fps, width) = endpoint;
         let relay = Arc::new(Self {
             stop: Arc::new(AtomicBool::new(false)),
@@ -705,12 +786,17 @@ impl Relay {
         let sender = thread::spawn(move || sender_relay.send_loop(connection));
         *relay.reader.lock().unwrap_or_else(|err| err.into_inner()) = Some(reader);
         *relay.sender.lock().unwrap_or_else(|err| err.into_inner()) = Some(sender);
-        let _ = RELAYS.lock().unwrap_or_else(|err| err.into_inner()).insert(token, relay);
+        let _ = RELAYS
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .insert(token, relay);
     }
 
     fn set_quality(token: u32, quality: u8) {
         let relays = RELAYS.lock().unwrap_or_else(|err| err.into_inner());
-        let Some(relay) = relays.get(&token) else { return };
+        let Some(relay) = relays.get(&token) else {
+            return;
+        };
         let quality = quality.clamp(0, 2);
         let changed = {
             let mut state = relay.state.lock().unwrap_or_else(|err| err.into_inner());
@@ -729,7 +815,12 @@ impl Relay {
     }
 
     fn close_socket(&self) {
-        if let Some(socket) = self.socket.lock().unwrap_or_else(|err| err.into_inner()).take() {
+        if let Some(socket) = self
+            .socket
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take()
+        {
             let _ = socket.shutdown(Shutdown::Both);
         }
     }
@@ -756,11 +847,7 @@ impl Relay {
         if self.stop.load(Ordering::Relaxed) {
             return true;
         }
-        self.state
-            .lock()
-            .unwrap_or_else(|err| err.into_inner())
-            .1
-            != generation
+        self.state.lock().unwrap_or_else(|err| err.into_inner()).1 != generation
     }
 
     fn send_loop(self: Arc<Self>, connection: Arc<WsConnection>) {
@@ -779,7 +866,9 @@ impl Relay {
             if self.stop.load(Ordering::Relaxed) {
                 return;
             }
-            let Some(frame) = pending.take() else { continue };
+            let Some(frame) = pending.take() else {
+                continue;
+            };
             drop(pending);
             if !connection.send_binary(&frame) {
                 self.shutdown();
@@ -831,15 +920,21 @@ impl Relay {
         let _ = socket.set_nodelay(true);
         let _ = socket.set_read_timeout(Some(Duration::from_secs(5)));
         socket.write_all(b"LGVQ").map_err(|err| err.to_string())?;
-        socket.write_all(&[quality]).map_err(|err| err.to_string())?;
+        socket
+            .write_all(&[quality])
+            .map_err(|err| err.to_string())?;
 
         let mut header = [0u8; 4];
-        socket.read_exact(&mut header).map_err(|err| err.to_string())?;
+        socket
+            .read_exact(&mut header)
+            .map_err(|err| err.to_string())?;
         let first = i32::from_be_bytes(header);
         let mut length = None;
         let accepted = if first == -1 {
             let mut byte = [0u8; 1];
-            socket.read_exact(&mut byte).map_err(|err| err.to_string())?;
+            socket
+                .read_exact(&mut byte)
+                .map_err(|err| err.to_string())?;
             if byte[0] > 2 {
                 return Err("video server sent an invalid quality".into());
             }
@@ -867,7 +962,9 @@ impl Relay {
                 Some(size) => size,
                 None => {
                     let mut bytes = [0u8; 4];
-                    socket.read_exact(&mut bytes).map_err(|err| err.to_string())?;
+                    socket
+                        .read_exact(&mut bytes)
+                        .map_err(|err| err.to_string())?;
                     let signed = i32::from_be_bytes(bytes);
                     if signed <= 0 || signed as usize > MAX_SCREEN_FRAME {
                         return Err("video server sent an invalid frame header".into());
@@ -876,7 +973,9 @@ impl Relay {
                 }
             };
             let mut frame = vec![0u8; size];
-            socket.read_exact(&mut frame).map_err(|err| err.to_string())?;
+            socket
+                .read_exact(&mut frame)
+                .map_err(|err| err.to_string())?;
             self.offer(frame);
         }
     }
@@ -886,7 +985,11 @@ static RELAYS: LazyLock<Mutex<HashMap<u32, Arc<Relay>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn cleanup_relay(token: u32) {
-    if let Some(relay) = RELAYS.lock().unwrap_or_else(|err| err.into_inner()).remove(&token) {
+    if let Some(relay) = RELAYS
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .remove(&token)
+    {
         relay.shutdown();
     }
 }

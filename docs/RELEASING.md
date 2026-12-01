@@ -1,8 +1,8 @@
 # Releasing
 
-A checklist for publishing a new version. Nothing here is automated end to end;
-the release workflow builds and attaches the binaries, but the version bump is
-manual.
+A checklist for publishing a new version. Version bumps and tag creation are
+manual; CI validates every tag, and publishing a GitHub Release attaches the
+built packages.
 
 ## 1. Prepare the version
 
@@ -16,7 +16,8 @@ manual.
    add a section to `CHANGELOG.md`. Cargo requires three-part semver, so a short label such as
    `2.2` is written `2.2.0` in `Cargo.toml` while user-facing labels stay short.
 4. If behaviour changed, add notes to `docs/REVIEW.md`.
-5. Run `./tools/preflight.sh` from the repository root (see below).
+5. Run `./tools/preflight.sh` from the repository root (see below), or run the
+   full `./tools/build_release.sh` to produce the local release tree.
 
 ## 2. Smoke-test both halves
 
@@ -34,13 +35,13 @@ At minimum:
 
 `tools/check_versions.py` treats the `version` in `rust/Cargo.toml` as canonical
 and checks every user-facing label against it (a Cargo `2.2.0` is the public
-label `2.2`). `tools/preflight.sh` runs that check plus offline Rust check/tests,
-the PC suites that need no display or `/dev/uinput`, offline Android lint and
-`assembleDebug`, the EDIT LAYOUT UI regression test (the debug APK is installed
-and exercised when a device is connected, otherwise the test prints `SKIP`),
-and `git diff --check`. It uses the SDK at
-`/tmp/opencode/android-sdk`; point that at your local SDK if yours lives
-elsewhere. Install `pc/requirements.txt` if you also want to run the optional
+label `2.2`). `tools/build_release.py` is the one build/test entrypoint: version
+guard, Rust tests, core PC suites, JS syntax, Cargo release build, Android
+build, binary smoke test, packaging and checksums. Use `--check-only --offline`
+for the fast local gate; `tools/preflight.sh` calls it and then runs Android
+lint/debug and `git diff --check`. It uses `ANDROID_HOME` when set (platform 34
+and Build Tools 36.0.0 are required), otherwise `/tmp/opencode/android-sdk`.
+Install `pc/requirements.txt` if you also want to run the optional
 screen-capture test (`pc/test_capture.py`).
 
 Before tagging, check the exact label you are about to use (`v` is stripped),
@@ -48,41 +49,44 @@ then run the full preflight from the repository root:
 
 ```bash
 python3 tools/check_versions.py --expected "${tag#v}"
+python3 tools/check_release_tag.py --tag "$tag"
 ./tools/preflight.sh
 ```
 
-The release workflow repeats the first command as a preflight job for every
-tag, using the tag as `--expected`, and CI runs the plain version check on
-pushes and pull requests.
+`tools/check_release_tag.py` rejects a label that is already used on another
+commit or is older than an existing tag. A tag push runs the same checks plus
+`cargo fmt --all --check`, the shared build entrypoint and Android lint; no
+artifacts are published then.
 
 ## 4. Tag and publish
 
-Use the exact version label as the tag (`2.2.10`). The workflow strips an optional
+Use the exact version label as the tag (`2.2.11`). The workflow strips an optional
 leading `v`, but plain labels keep the APK name, documentation and update checks
 identical. Do not reuse a tag that has already been published.
 
 ```bash
-tag=2.2.10
+tag=2.2.11
 git tag -a "$tag" -m "lemoGamePad ultimate $tag"
 git push origin main --tags
 ```
 
-Then create a GitHub Release from the tag and publish it. The
-`Android release` workflow runs on `published` and produces:
+Then create a GitHub Release from the tag and publish it. The `Release`
+workflow runs on `published` and produces:
 
 | Asset | Built by |
 | --- | --- |
-| `lemoGamePad-<version>.apk` | `release` job (signed APK) |
-| `lemoGamePad-server.exe`, `lemoGamePad-app.exe`, `allow_firewall.ps1` | `windows-server` job |
-| `lemoGamePad-server`, `lemoGamePad-app`, `install-linux.sh` | `linux-server` job |
-| `LICENSE`, `THIRD_PARTY_LICENSES.md`, `SHA256SUMS.txt` | `checksums` job |
+| `lemoGamePad-<version>.apk`, `android-manifest.json`, `android-SHA256SUMS.txt` | `android` job (signed APK) |
+| `lemoGamePad-<version>-linux-*.tar.gz`, both binaries, `install-linux.sh`, `linux-manifest.json`, `linux-SHA256SUMS.txt` | `linux` job |
+| `lemoGamePad-<version>-windows-*.zip`, both EXEs, `allow_firewall.ps1`, `windows-manifest.json`, `windows-SHA256SUMS.txt` | `windows` job |
+| `SHA256SUMS.txt` | `checksums` job (all published assets) |
 
+Each manifest records the version, commit, target, toolchain and output names.
 Do not upload binaries to git; they belong on the release only.
 
 ## 5. Verify the release
 
-1. The *Android release* preflight and all four build/publish jobs are green.
-2. All expected assets exist and the APK is signed with the release key.
+1. The *Release* validate job, all three build/publish jobs and checksums are green.
+2. All expected assets exist, each manifest matches the tag, and the APK is signed with the release key.
 3. `SHA256SUMS.txt` lists every asset; verify one download manually:
 
    ```bash

@@ -437,29 +437,16 @@ class MainActivity : Activity() {
         val host = data.getStringExtra(ScanActivity.EXTRA_HOST) ?: return
         val port = data.getIntExtra(ScanActivity.EXTRA_PORT, Proto.PORT).coerceIn(1, 65535)
         val name = data.getStringExtra(ScanActivity.EXTRA_NAME) ?: ""
-        val auto = data.getBooleanExtra(ScanActivity.EXTRA_AUTO, false)
 
-        val editor = prefs.edit().putString(PrefsKeys.HOST, host).putInt(PrefsKeys.PORT, port)
-        if (auto) editor.putInt(PrefsKeys.PLAYER_SLOT, 0)
-        editor.apply()
+        prefs.edit()
+            .putString(PrefsKeys.HOST, host)
+            .putInt(PrefsKeys.PORT, port)
+            .apply()
         link.transport = transportById(prefs.getString(PrefsKeys.TRANSPORT, null))
-        if (auto) {
-            // Guest codes put this phone in AUTO; the PC fills the first free
-            // pad on the next input packet and reports it back through PONG.
-            link.cancelSwap()
-            link.wantSlot = 0
-        }
         link.retarget(host, port)
         link.serverName = name
         attachScreenStream()
-        toast(
-            when {
-                auto && name.isBlank() -> "Joining next free pad on $host"
-                auto -> "Joining next free pad on $name"
-                name.isBlank() -> "Paired with $host"
-                else -> "Paired with $name"
-            }
-        )
+        toast(if (name.isBlank()) "Paired with $host" else "Paired with $name")
     }
 
     override fun onRequestPermissionsResult(

@@ -25,7 +25,7 @@ pc/
     index.html              browser pad markup
     style.css               responsive pad styling
     app.js                  touch/keyboard input, WebSocket client, rumble
-    sw.js                   legacy browser asset (no offline shell in plain 2.2.10 build)
+    sw.js                   legacy browser asset (no offline shell in plain 2.2.11 build)
     manifest.webmanifest    standalone Home Screen metadata and icon
     favicon.svg             page icon
     icon.png                standalone Home Screen touch icon
@@ -35,8 +35,7 @@ rust/
   src/server.rs             UDP receiver, slots, swaps, party lock, status
   src/pad/                  native ViGEmBus and uinput backends
   src/video.rs              PC screen stream
-  src/tls_stream.rs         legacy TLS adapter source (not used by plain 2.2.10 browser pad)
-  src/mdns.rs               small .local responder for IP-changing Home Screen links
+  src/tls_stream.rs         legacy TLS adapter source (not used by plain 2.2.11 browser pad)
   src/web.rs                browser pad HTTP + WebSocket server
 pc/
   build_rust.sh             copies both Cargo binaries into pc/dist
@@ -48,6 +47,7 @@ pc/
     install-uinput.sh       compatibility alias for install-linux.sh
     run.sh                  start the native receiver from a source checkout
     70-lemogamepad.rules    udev rule for /dev/uinput permissions
+  lemogamepad.desktop     application-menu entry shipped in Linux packages
   allow_firewall.ps1        manual inbound UDP + TCP rules (all profiles)
   clean_pads.ps1            removes ghost virtual controllers (Administrator)
   requirements.txt          PC Python packages for source runs
@@ -72,7 +72,7 @@ android/
     Protocol.kt             wire format constants + shared state
   keystore/                 your local signing key (git-ignored, never pushed)
 docs/
-  REVIEW.md                 what changed in 1.3.6-2.2.10 and why (bug list + notes)
+  REVIEW.md                 what changed in 1.3.6-2.2.11 and why (bug list + notes)
   INSTALL-WINDOWS.md        Windows install and manual setup
   INSTALL-LINUX.md          Linux release binary, source setup, capture notes
   ANDROID.md                app install, transports, pairing, usage, settings
@@ -89,16 +89,49 @@ CONTRIBUTING.md             build/test workflow, code style, PR rules
 THIRD_PARTY_LICENSES.md     licenses of bundled dependencies
 .github/                    CI, release workflow, issue/PR templates, dependabot
 tools/
+  build_release.py          one entrypoint: guard, tests, builds, packages, checksums
+  build_release.sh          shell wrapper for build_release.py
   check_versions.py         verifies every user-facing version label
-  make_web_cert.sh          legacy certificate helper (not used by plain 2.2.10 browser pad)
-  preflight.sh              offline version/Rust/PC/Android check before tagging
+  check_release_tag.py      rejects reused/backwards semver tags
+  smoke_test.py             launches the built receiver on random ports
+  make_web_cert.sh          legacy certificate helper (not used by plain 2.2.11 browser pad)
+  preflight.sh              offline check-only build plus Android debug check
+rust-toolchain.toml         stable Rust channel used by local and CI builds
 publish.ps1                 commit + push every change to this repository
-release/                    local build output (git-ignored; use GitHub Releases)
+dist/                       predictable local release tree (git-ignored; use GitHub Releases)
+release/                    older local build output (git-ignored)
 ```
 
 ---
 
 ## Build from source
+
+### One release command
+
+```bash
+./tools/build_release.sh                 # host target + Android (auto)
+python3 tools/build_release.py --check-only --offline
+python3 tools/build_release.py --target linux --android skip
+python3 tools/build_release.py --target windows --android skip   # run on Windows
+```
+
+The first form runs the version guard, core tests, both Cargo binaries, the
+Android build (signed when a keystore is present, otherwise debug), a binary
+smoke test and then assembles:
+
+```
+dist/2.2.11/<target>/      binaries, scripts, licenses, manifest.json, SHA256SUMS.txt
+dist/2.2.11/*.tar.gz|zip   installable Linux/Windows package
+dist/2.2.11/SHA256SUMS.txt every file in the release tree
+```
+
+Local and CI builds use the stable Rust channel from `rust-toolchain.toml`; CI
+installs the exact compiler recorded below and runs `cargo fmt --all --check`.
+Android pins SDK platform 34 and Build Tools 36.0.0 (the AGP 9.5.1 minimum)
+both in `app/build.gradle.kts` and in CI. `--version` on
+either binary and the panel's **Settings → About** line print the same semver
+and git commit. Nothing is committed, tagged, uploaded or installed by the
+build script.
 
 ### PC receiver and desktop panel (both Rust)
 
@@ -136,10 +169,11 @@ The script finds a suitable JDK, builds `assembleRelease` and copies the APK int
 `release\`. Without a keystore it produces an **unsigned** APK and tells you how
 to sign it.
 
-Toolchain used for the published build: JDK 17, Gradle 9.8.2, Android Gradle
-plugin 9.5.1 with built-in Kotlin, Android SDK platform 34 and Build Tools 36.
-Nothing else is required — the app uses the plain Android framework plus one
-pure-Java ZXing jar; there is no AndroidX or Play Services dependency.
+Toolchain used for the published build: Rust 1.100.0, JDK 17, Gradle 9.8.2,
+Android Gradle plugin 9.5.1 with built-in Kotlin, Android SDK platform 34 and
+Build Tools 36.0.0. Nothing else is required — the app uses the plain Android
+framework plus one pure-Java ZXing jar; there is no AndroidX or Play Services
+dependency.
 
 ### Signing the APK yourself
 
@@ -174,6 +208,7 @@ python pc\test_video.py     # streamed frames (two viewers), QR PNG
 python pc\test_web.py       # browser pad HTTP/WebSocket, pairing, slots, rumble
 python pc\test_rumble.py    # virtual pad + rumble through Windows XInput
 python pc\test_frozen.py    # same slot/viewer checks against a running .exe
+python tools\smoke_test.py --binary rust\target\release\lemoGamePad-server.exe
 ```
 
 On Linux:
@@ -187,6 +222,8 @@ python3 test_linux_pad.py   # real uinput pad, buttons/axes, force feedback
 python3 test_video.py       # needs a desktop session for screen capture
 python3 test_capture.py     # Wayland/X11 capture backend selection, no desktop needed
 python3 test_web.py         # browser pad HTTP/WebSocket, no browser needed
+cd ..
+python3 tools/smoke_test.py --binary rust/target/release/lemoGamePad-server
 ```
 
 ### Publish a change

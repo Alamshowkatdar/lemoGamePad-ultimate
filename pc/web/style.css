@@ -116,6 +116,32 @@ body {
   cursor: pointer;
 }
 
+/* Shown when the server reports a new LAN address. It never redirects: the
+   user chooses when to copy the URL and update a Home Screen shortcut. */
+#network-card {
+  position: fixed;
+  left: 50%;
+  top: calc(48px + var(--safe-top));
+  z-index: 28;
+  width: min(340px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  background: var(--surface-sheet);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
+  transform: translateX(-50%);
+}
+
+#network-card[hidden] {
+  display: none;
+}
+
+#network-card b {
+  color: var(--accent);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
 /* iPhone cannot receive a native beforeinstallprompt. This card gives the
    same Share / Add to Home Screen guidance the Android app shows in-app. */
 #ios-home-card {

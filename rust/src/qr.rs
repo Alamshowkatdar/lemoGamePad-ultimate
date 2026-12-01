@@ -24,7 +24,9 @@ pub fn render(payload: &str) -> io::Result<GrayImage> {
 
 /// Save a scannable PNG for `payload`.
 pub fn save_png(payload: &str, path: &Path) -> io::Result<()> {
-    render(payload)?.save(path).map_err(|err| io::Error::other(err.to_string()))
+    render(payload)?
+        .save(path)
+        .map_err(|err| io::Error::other(err.to_string()))
 }
 
 /// Render a payload as a terminal-friendly Unicode QR, used for console output.

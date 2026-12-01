@@ -5,12 +5,12 @@
 //! log. No second EXE is required: the UDP/WebSocket/video protocol runs in
 //! this process.
 
+#[path = "../build_info.rs"]
+mod build_info;
 #[path = "../cli.rs"]
 mod cli;
 #[path = "../log.rs"]
 mod log;
-#[path = "../mdns.rs"]
-mod mdns;
 #[path = "../pad/mod.rs"]
 mod pad;
 #[path = "../proto.rs"]
@@ -43,7 +43,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const APP_VERSION: &str = "2.2.10";
+const APP_VERSION: &str = "2.2.11";
 // Setup scripts and the signed ViGEmBus installer are compiled into the binary
 // so "Install dependencies" works offline with only the single EXE.
 #[cfg(target_os = "linux")]
@@ -75,10 +75,9 @@ fn setup_fonts(ctx: &egui::Context) {
         egui::FontFamily::Proportional,
         vec!["Hack".to_owned(), "Ubuntu-Light".to_owned()],
     );
-    fonts.families.insert(
-        egui::FontFamily::Monospace,
-        vec!["Hack".to_owned()],
-    );
+    fonts
+        .families
+        .insert(egui::FontFamily::Monospace, vec!["Hack".to_owned()]);
     ctx.set_fonts(fonts);
     ctx.set_visuals(cyber_visuals());
 }
@@ -156,7 +155,6 @@ struct Settings {
     no_web: bool,
     web_key: String,
     web_key_file: String,
-    web_mdns_name: String,
     no_install_deps: bool,
     check_updates: bool,
 }
@@ -177,7 +175,6 @@ impl Default for Settings {
             no_web: false,
             web_key: String::new(),
             web_key_file: String::new(),
-            web_mdns_name: mdns::suggest(&util::hostname()),
             no_install_deps: false,
             check_updates: true,
         }
@@ -206,7 +203,6 @@ struct Status {
     video_port: u16,
     web_port: u16,
     web_key: String,
-    web_mdns: String,
     locked: bool,
     host_slot: u32,
     problems: Vec<String>,
@@ -237,7 +233,12 @@ impl Status {
         let problems = value
             .get("problems")
             .and_then(Value::as_array)
-            .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_default();
         Self {
             running: boolean(value, "running"),
@@ -248,7 +249,6 @@ impl Status {
             video_port: number(value, "video_port") as u16,
             web_port: number(value, "web_port") as u16,
             web_key: text(value, "web_key"),
-            web_mdns: text(value, "web_mdns"),
             locked: boolean(value, "locked"),
             host_slot: number(value, "host_slot") as u32,
             problems,
@@ -276,14 +276,23 @@ enum ActionIcon {
     Globe,
 }
 
-fn stroke_arc(painter: &egui::Painter, center: egui::Pos2, radius: f32, start: f32, end: f32, stroke: egui::Stroke) {
+fn stroke_arc(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    radius: f32,
+    start: f32,
+    end: f32,
+    stroke: egui::Stroke,
+) {
     const STEPS: usize = 14;
     for i in 0..STEPS {
         let a1 = start + (end - start) * i as f32 / STEPS as f32;
         let a2 = start + (end - start) * (i + 1) as f32 / STEPS as f32;
         painter.line_segment(
-            [center + egui::vec2(a1.cos(), a1.sin()) * radius,
-             center + egui::vec2(a2.cos(), a2.sin()) * radius],
+            [
+                center + egui::vec2(a1.cos(), a1.sin()) * radius,
+                center + egui::vec2(a2.cos(), a2.sin()) * radius,
+            ],
             stroke,
         );
     }
@@ -310,20 +319,61 @@ fn draw_action_icon(ui: &egui::Ui, center: egui::Pos2, icon: ActionIcon, color: 
         }
         ActionIcon::Refresh => {
             let a = time * 1.2;
-            stroke_arc(painter, center, 6.0, a, a + std::f32::consts::TAU * 0.78, stroke);
-            let tip = center + egui::vec2((a + std::f32::consts::TAU * 0.78).cos(), (a + std::f32::consts::TAU * 0.78).sin()) * 6.0;
+            stroke_arc(
+                painter,
+                center,
+                6.0,
+                a,
+                a + std::f32::consts::TAU * 0.78,
+                stroke,
+            );
+            let tip = center
+                + egui::vec2(
+                    (a + std::f32::consts::TAU * 0.78).cos(),
+                    (a + std::f32::consts::TAU * 0.78).sin(),
+                ) * 6.0;
             painter.circle_filled(tip, 1.8, color);
         }
         ActionIcon::Download => {
-            painter.line_segment([center + egui::vec2(0.0, -6.0), center + egui::vec2(0.0, 3.0)], stroke);
-            painter.line_segment([center + egui::vec2(-3.5, -0.5), center + egui::vec2(0.0, 3.0)], stroke);
-            painter.line_segment([center + egui::vec2(3.5, -0.5), center + egui::vec2(0.0, 3.0)], stroke);
-            painter.line_segment([center + egui::vec2(-5.0, 6.0), center + egui::vec2(5.0, 6.0)], stroke);
+            painter.line_segment(
+                [
+                    center + egui::vec2(0.0, -6.0),
+                    center + egui::vec2(0.0, 3.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    center + egui::vec2(-3.5, -0.5),
+                    center + egui::vec2(0.0, 3.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    center + egui::vec2(3.5, -0.5),
+                    center + egui::vec2(0.0, 3.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    center + egui::vec2(-5.0, 6.0),
+                    center + egui::vec2(5.0, 6.0),
+                ],
+                stroke,
+            );
         }
         ActionIcon::Play => {
             let a = center + egui::vec2(-1.0, 0.0);
-            painter.line_segment([a + egui::vec2(-3.0, -5.0), a + egui::vec2(5.0, 0.0)], egui::Stroke::new(2.0, color));
-            painter.line_segment([a + egui::vec2(5.0, 0.0), a + egui::vec2(-3.0, 5.0)], egui::Stroke::new(2.0, color));
+            painter.line_segment(
+                [a + egui::vec2(-3.0, -5.0), a + egui::vec2(5.0, 0.0)],
+                egui::Stroke::new(2.0, color),
+            );
+            painter.line_segment(
+                [a + egui::vec2(5.0, 0.0), a + egui::vec2(-3.0, 5.0)],
+                egui::Stroke::new(2.0, color),
+            );
         }
         ActionIcon::Stop => {
             painter.rect_filled(
@@ -334,7 +384,14 @@ fn draw_action_icon(ui: &egui::Ui, center: egui::Pos2, icon: ActionIcon, color: 
         }
         ActionIcon::Replay => {
             let a = time * 1.5;
-            stroke_arc(painter, center, 5.5, a + 0.4, a + std::f32::consts::TAU - 0.4, stroke);
+            stroke_arc(
+                painter,
+                center,
+                5.5,
+                a + 0.4,
+                a + std::f32::consts::TAU - 0.4,
+                stroke,
+            );
             let tip = center + egui::vec2((a + 0.4).cos(), (a + 0.4).sin()) * 5.5;
             painter.circle_filled(tip, 1.8, color);
         }
@@ -343,7 +400,13 @@ fn draw_action_icon(ui: &egui::Ui, center: egui::Pos2, icon: ActionIcon, color: 
             let r = center + egui::vec2(2.0, -2.0);
             painter.circle_stroke(l, 3.0, stroke);
             painter.circle_stroke(r, 3.0, stroke);
-            painter.line_segment([center + egui::vec2(-1.0, 1.0), center + egui::vec2(1.0, -1.0)], stroke);
+            painter.line_segment(
+                [
+                    center + egui::vec2(-1.0, 1.0),
+                    center + egui::vec2(1.0, -1.0),
+                ],
+                stroke,
+            );
         }
         ActionIcon::Save => {
             painter.rect_stroke(
@@ -352,15 +415,40 @@ fn draw_action_icon(ui: &egui::Ui, center: egui::Pos2, icon: ActionIcon, color: 
                 stroke,
                 egui::StrokeKind::Inside,
             );
-            painter.line_segment([center + egui::vec2(0.0, -6.0), center + egui::vec2(0.0, 0.0)], stroke);
-            painter.line_segment([center + egui::vec2(-2.5, -2.5), center + egui::vec2(0.0, 0.0)], stroke);
-            painter.line_segment([center + egui::vec2(2.5, -2.5), center + egui::vec2(0.0, 0.0)], stroke);
+            painter.line_segment(
+                [
+                    center + egui::vec2(0.0, -6.0),
+                    center + egui::vec2(0.0, 0.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    center + egui::vec2(-2.5, -2.5),
+                    center + egui::vec2(0.0, 0.0),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    center + egui::vec2(2.5, -2.5),
+                    center + egui::vec2(0.0, 0.0),
+                ],
+                stroke,
+            );
         }
         ActionIcon::Globe => {
             painter.circle_stroke(center, 6.0, stroke);
-            painter.add(egui::Shape::ellipse_stroke(center, egui::vec2(2.5, 6.0), stroke));
+            painter.add(egui::Shape::ellipse_stroke(
+                center,
+                egui::vec2(2.5, 6.0),
+                stroke,
+            ));
             painter.line_segment(
-                [egui::pos2(center.x - 6.0, center.y), egui::pos2(center.x + 6.0, center.y)],
+                [
+                    egui::pos2(center.x - 6.0, center.y),
+                    egui::pos2(center.x + 6.0, center.y),
+                ],
                 stroke,
             );
         }
@@ -456,11 +544,7 @@ fn tab_button(ui: &mut egui::Ui, current: Tab, tab: Tab, label: &str) -> bool {
 fn draw_tab_icon(ui: &egui::Ui, rect: egui::Rect, tab: Tab, selected: bool) {
     let center = egui::pos2(rect.left() + 15.0, rect.center().y);
     let time = ui.ctx().input(|i| i.time) as f32;
-    let color = if selected {
-        NEON_CYAN
-    } else {
-        CYBER_TEXT
-    };
+    let color = if selected { NEON_CYAN } else { CYBER_TEXT };
     let glow = egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 40);
     let stroke = egui::Stroke::new(1.6, color);
     let painter = ui.painter();
@@ -490,7 +574,13 @@ fn draw_tab_icon(ui: &egui::Ui, rect: egui::Rect, tab: Tab, selected: bool) {
         Tab::Pairing => {
             // QR corners with animated scan line
             let box_rect = egui::Rect::from_center_size(center, egui::vec2(12.0, 12.0));
-            painter.rect(box_rect, 2.0, egui::Color32::TRANSPARENT, stroke, egui::StrokeKind::Inside);
+            painter.rect(
+                box_rect,
+                2.0,
+                egui::Color32::TRANSPARENT,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
             for (dx, dy) in [(-3.0, -3.0), (3.0, -3.0), (-3.0, 3.0), (3.0, 3.0)] {
                 painter.rect_filled(
                     egui::Rect::from_center_size(center + egui::vec2(dx, dy), egui::vec2(3.0, 3.0)),
@@ -500,7 +590,10 @@ fn draw_tab_icon(ui: &egui::Ui, rect: egui::Rect, tab: Tab, selected: bool) {
             }
             let scan_y = center.y - 5.0 + ((time * 8.0) % 10.0);
             painter.line_segment(
-                [egui::pos2(center.x - 5.0, scan_y), egui::pos2(center.x + 5.0, scan_y)],
+                [
+                    egui::pos2(center.x - 5.0, scan_y),
+                    egui::pos2(center.x + 5.0, scan_y),
+                ],
                 egui::Stroke::new(1.2, NEON_MAGENTA),
             );
         }
@@ -520,7 +613,10 @@ fn draw_tab_icon(ui: &egui::Ui, rect: egui::Rect, tab: Tab, selected: bool) {
             for (index, length) in [16.0, 12.0, 14.0].into_iter().enumerate() {
                 let y = center.y - 5.0 + index as f32 * 5.0;
                 painter.line_segment(
-                    [egui::pos2(center.x - 8.0, y), egui::pos2(center.x - 8.0 + length, y)],
+                    [
+                        egui::pos2(center.x - 8.0, y),
+                        egui::pos2(center.x - 8.0 + length, y),
+                    ],
                     stroke,
                 );
             }
@@ -566,7 +662,11 @@ fn draw_status_pill(ui: &mut egui::Ui, label: &str, color: egui::Color32) {
 
     // Animated core dot
     let dot_center = egui::pos2(rect.left() + 15.0, rect.center().y);
-    painter.circle_filled(dot_center, 7.0 + pulse * 2.0, egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 60));
+    painter.circle_filled(
+        dot_center,
+        7.0 + pulse * 2.0,
+        egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 60),
+    );
     painter.circle_filled(dot_center, 4.0, color);
 
     painter.text(
@@ -582,10 +682,7 @@ fn draw_status_pill(ui: &mut egui::Ui, label: &str, color: egui::Color32) {
 /// a long URL or error can never run into the next column at narrow widths.
 fn diagnostic_row(ui: &mut egui::Ui, label: &str, value: String, color: egui::Color32) {
     ui.label(label);
-    ui.add(
-        egui::Label::new(egui::RichText::new(value).monospace().color(color))
-            .truncate(),
-    );
+    ui.add(egui::Label::new(egui::RichText::new(value).monospace().color(color)).truncate());
     ui.end_row();
 }
 
@@ -597,35 +694,20 @@ fn qr_cache_key(name: &str, payload: &str) -> String {
 
 struct PairingLinks {
     pad: String,
-    guest_pad: String,
     web: String,
-    guest_web: String,
 }
 
-/// All four pairing payloads derived from the current receiver state. Keeping
-/// this in one place makes it testable and ensures every QR refreshes together.
-fn pairing_links(
-    ip: &str,
-    hostname: &str,
-    port: u16,
-    web_port: u16,
-    key: &str,
-    mdns: &str,
-) -> PairingLinks {
+/// Both pairing payloads derived from the current receiver state. Keeping this
+/// in one place makes it testable and ensures every QR refreshes together.
+fn pairing_links(ip: &str, hostname: &str, port: u16, web_port: u16, key: &str) -> PairingLinks {
     let pad = format!(
         "vpad://connect?h={}&p={}&n={}",
         util::uri_escape(ip),
         port,
         util::uri_escape(hostname)
     );
-    let host = if mdns.is_empty() { ip } else { mdns };
-    let web = format!("http://{host}:{web_port}/?k={}", util::uri_escape(key));
-    PairingLinks {
-        guest_pad: format!("{pad}&a=1"),
-        guest_web: format!("{web}&a=1"),
-        pad,
-        web,
-    }
+    let web = format!("http://{ip}:{web_port}/?k={}", util::uri_escape(key));
+    PairingLinks { pad, web }
 }
 
 fn boolean(value: &Value, key: &str) -> bool {
@@ -704,7 +786,8 @@ impl GuiApp {
         log::subscribe(log_tx);
         let (_tx, update_rx) = mpsc::channel();
         let (_tx, install_rx) = mpsc::channel();
-        let status_path = env::temp_dir().join(format!("lmgb-rust-gui-{}.json", std::process::id()));
+        let status_path =
+            env::temp_dir().join(format!("lmgb-rust-gui-{}.json", std::process::id()));
         // The receiver runs in this process and writes the same status JSON.
         env::set_var("LEMO_GAMEPAD_STATUS_FILE", &status_path);
         let mut app = Self {
@@ -788,7 +871,6 @@ impl GuiApp {
         config.video_quality = s.video_quality;
         config.web_key = s.web_key.clone();
         config.web_key_file = s.web_key_file.clone();
-        config.web_mdns_name = s.web_mdns_name.clone();
         config.qr = false; // the panel draws its own QR codes
         config.install_deps = !s.no_install_deps;
         config.video_port = if s.video_port == 0 {
@@ -810,11 +892,12 @@ impl GuiApp {
         if config.video && config.web && config.video_port == config.web_port {
             return Err("Browser port must differ from the screen port".into());
         }
-        if !config.web_mdns_name.is_empty() {
-            config.web_mdns_name = mdns::normalize(&config.web_mdns_name)
-                .map_err(|error| format!("Invalid browser mDNS name: {error}"))?;
+        if config.web {
+            if config.web_key.is_empty() && config.web_key_file.is_empty() {
+                config.web_key_file = util::default_web_key_file();
+            }
+            config.web_key = util::resolve_web_key(&config.web_key, &config.web_key_file);
         }
-        config.web_key = util::resolve_web_key(&config.web_key, &config.web_key_file);
         Ok(config)
     }
 
@@ -886,16 +969,9 @@ impl GuiApp {
         if self.status.web_port == 0 {
             return "--".into();
         }
-        // A live mDNS name is the stable browser host. While stopped, show the
-        // configured name; if discovery failed, fall back to the LAN IP.
-        let mdns = if self.status.running {
-            self.status.web_mdns.as_str()
-        } else {
-            self.settings.web_mdns_name.as_str()
-        };
-        let host = if !mdns.is_empty() {
-            mdns.to_string()
-        } else if !self.pair_ip.trim().is_empty() && !self.pair_ip.starts_with("127.") {
+        // Prefer the LAN IP chosen on the Pairing tab; fall back to the
+        // hostname published by the receiver when the tab has not been opened.
+        let host = if !self.pair_ip.trim().is_empty() && !self.pair_ip.starts_with("127.") {
             self.pair_ip.clone()
         } else if !self.status.hostname.trim().is_empty() {
             self.status.hostname.clone()
@@ -1095,10 +1171,7 @@ impl GuiApp {
             self.push_log("[installer] running bundled Linux setup (elevated)".to_owned());
             let cleanup = script.clone();
             thread::spawn(move || {
-                let output = Command::new("pkexec")
-                    .arg("sh")
-                    .arg(&script)
-                    .output();
+                let output = Command::new("pkexec").arg("sh").arg(&script).output();
                 let _ = std::fs::remove_file(&cleanup);
                 report_install_output(output, tx);
             });
@@ -1158,7 +1231,9 @@ impl GuiApp {
             // written to the temp directory.
             let program = match env::current_exe() {
                 Ok(exe) => {
-                    let sibling = exe.parent().map(|parent| parent.join("lemoGamePad-server.exe"));
+                    let sibling = exe
+                        .parent()
+                        .map(|parent| parent.join("lemoGamePad-server.exe"));
                     match sibling {
                         Some(path) if path.is_file() => path,
                         _ => exe,
@@ -1235,7 +1310,12 @@ try {{
         }
     }
 
-    fn qr(&mut self, ctx: &egui::Context, name: &str, payload: &str) -> Option<egui::TextureHandle> {
+    fn qr(
+        &mut self,
+        ctx: &egui::Context,
+        name: &str,
+        payload: &str,
+    ) -> Option<egui::TextureHandle> {
         // Cache by payload as well as name: the browser key changes whenever the
         // receiver restarts, so a name-only cache would keep showing a QR that
         // points at the previous server.
@@ -1247,7 +1327,11 @@ try {{
         let (width, height) = image.dimensions();
         let color = egui::ColorImage::new(
             [width as usize, height as usize],
-            image.as_raw().iter().map(|value| egui::Color32::from_gray(*value)).collect(),
+            image
+                .as_raw()
+                .iter()
+                .map(|value| egui::Color32::from_gray(*value))
+                .collect(),
         );
         let texture = ctx.load_texture(cache_key.clone(), color, egui::TextureOptions::NEAREST);
         // Drop the previous texture for this logical code so repeated starts do
@@ -1301,10 +1385,19 @@ try {{
                 ui.monospace(self.status.web_port.to_string());
                 ui.end_row();
                 ui.label("Pad backend");
-                ui.monospace(if self.status.pad.is_empty() { &self.settings.pad } else { &self.status.pad });
+                ui.monospace(if self.status.pad.is_empty() {
+                    &self.settings.pad
+                } else {
+                    &self.status.pad
+                });
                 ui.end_row();
                 ui.label("Max players");
-                ui.monospace(self.status.max_phones.max(self.settings.max_phones).to_string());
+                ui.monospace(
+                    self.status
+                        .max_phones
+                        .max(self.settings.max_phones)
+                        .to_string(),
+                );
                 ui.end_row();
                 ui.label("Party lock");
                 ui.monospace(if self.status.locked { "on" } else { "off" });
@@ -1344,7 +1437,11 @@ try {{
                     ui.end_row();
                     for peer in &self.status.peers {
                         ui.monospace(format!("P{}", peer.slot));
-                        ui.label(format!("{}{}", peer.name, if peer.host { " [HOST]" } else { "" }));
+                        ui.label(format!(
+                            "{}{}",
+                            peer.name,
+                            if peer.host { " [HOST]" } else { "" }
+                        ));
                         ui.monospace(&peer.ip);
                         ui.monospace(format!("{:.0}", peer.rate));
                         ui.monospace(peer.lost.to_string());
@@ -1393,48 +1490,44 @@ try {{
                 .selected_text(ip.clone())
                 .show_ui(ui, |ui| {
                     for candidate in &ips {
-                        ui.selectable_value(&mut self.pair_ip, candidate.clone(), candidate.clone());
+                        ui.selectable_value(
+                            &mut self.pair_ip,
+                            candidate.clone(),
+                            candidate.clone(),
+                        );
                     }
                 });
         });
-        let port = if self.status.port == 0 { self.settings.port } else { self.status.port };
+        let port = if self.status.port == 0 {
+            self.settings.port
+        } else {
+            self.status.port
+        };
         let key = if self.status.web_key.is_empty() {
             self.settings.web_key.clone()
         } else {
             self.status.web_key.clone()
         };
         let web_port = if self.status.web_port == 0 {
-            if self.settings.web_port == 0 { port + 2 } else { self.settings.web_port }
+            if self.settings.web_port == 0 {
+                port + 2
+            } else {
+                self.settings.web_port
+            }
         } else {
             self.status.web_port
         };
-        // The receiver reports an empty mDNS name if port 5353 was unavailable;
-        // never hand out a .local link that nothing answers.
-        let mdns = if self.status.running && self.status.web_mdns.is_empty() {
-            ""
-        } else if self.status.running {
-            &self.status.web_mdns
-        } else {
-            &self.settings.web_mdns_name
-        };
-        let links = pairing_links(&ip, &hostname, port, web_port, &key, mdns);
+        let links = pairing_links(&ip, &hostname, port, web_port, &key);
         let pad_payload = links.pad;
-        let guest_payload = links.guest_pad;
         let web_url = links.web;
-        let guest_url = links.guest_web;
         ui.label("Phone controller — scan in the app");
         ui.horizontal(|ui| {
             let pad_name = format!("pad-{ip}");
             if let Some(texture) = self.qr(ctx, &pad_name, &pad_payload) {
-                ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(210.0, 210.0)));
+                ui.add(
+                    egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(210.0, 210.0)),
+                );
             }
-            ui.vertical(|ui| {
-                ui.label("Guest / second player");
-                let guest_name = format!("guest-{ip}");
-                if let Some(texture) = self.qr(ctx, &guest_name, &guest_payload) {
-                    ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(150.0, 150.0)));
-                }
-            });
         });
         ui.horizontal(|ui| {
             let compact = compact_mode(ui);
@@ -1454,28 +1547,41 @@ try {{
         ui.horizontal(|ui| {
             let web_name = format!("web-{ip}");
             if let Some(texture) = self.qr(ctx, &web_name, &web_url) {
-                ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(210.0, 210.0)));
+                ui.add(
+                    egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(210.0, 210.0)),
+                );
             }
-            ui.vertical(|ui| {
-                ui.label("Guest browser");
-                let guest_name = format!("web-guest-{ip}");
-                if let Some(texture) = self.qr(ctx, &guest_name, &guest_url) {
-                    ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(150.0, 150.0)));
-                }
-            });
         });
         ui.horizontal(|ui| {
             let compact = compact_mode(ui);
-            if action_button(ui, "Copy browser link", ActionIcon::Link, NEON_CYAN, compact) {
+            if action_button(
+                ui,
+                "Copy browser link",
+                ActionIcon::Link,
+                NEON_CYAN,
+                compact,
+            ) {
                 ctx.copy_text(web_url.clone());
             }
-            if action_button(ui, "Save browser QR", ActionIcon::Save, NEON_MAGENTA, compact) {
+            if action_button(
+                ui,
+                "Save browser QR",
+                ActionIcon::Save,
+                NEON_MAGENTA,
+                compact,
+            ) {
                 let path = PathBuf::from(format!("lemoGamePad-web-qr-{}.png", util::safe_ip(&ip)));
                 if let Err(err) = qr::save_png(&web_url, &path) {
                     self.error = format!("Could not save QR: {err}");
                 }
             }
-            if action_button(ui, "Open browser pad", ActionIcon::Globe, NEON_GREEN, compact) {
+            if action_button(
+                ui,
+                "Open browser pad",
+                ActionIcon::Globe,
+                NEON_GREEN,
+                compact,
+            ) {
                 open_url(&web_url);
             }
         });
@@ -1490,7 +1596,10 @@ try {{
             ui.horizontal(|ui| {
                 let wifi_name = format!("wifi-{}", network.ssid);
                 if let Some(texture) = self.qr(ctx, &wifi_name, &payload) {
-                    ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(egui::vec2(150.0, 150.0)));
+                    ui.add(
+                        egui::Image::from_texture(&texture)
+                            .fit_to_exact_size(egui::vec2(150.0, 150.0)),
+                    );
                 }
                 ui.vertical(|ui| {
                     ui.label(format!("Network: {}", network.ssid));
@@ -1523,7 +1632,10 @@ try {{
             } else {
                 "Install dependencies (asks sudo)"
             };
-            if ui.add_enabled(!self.installing, egui::Button::new(label)).clicked() {
+            if ui
+                .add_enabled(!self.installing, egui::Button::new(label))
+                .clicked()
+            {
                 self.confirm_install = true;
             }
             ui.label("One-time setup: uinput, input group, X11 libs, firewall and capture helper.");
@@ -1536,7 +1648,10 @@ try {{
             } else {
                 "Install dependencies (asks UAC)"
             };
-            if ui.add_enabled(!self.installing, egui::Button::new(label)).clicked() {
+            if ui
+                .add_enabled(!self.installing, egui::Button::new(label))
+                .clicked()
+            {
                 self.confirm_install = true;
             }
             ui.label("Opens the ViGEmBus download and runs allow_firewall.ps1 as Administrator.");
@@ -1563,10 +1678,12 @@ try {{
                 ui.add(egui::DragValue::new(&mut s.max_phones).range(1..=8));
                 ui.end_row();
                 ui.label("Pad backend");
-                egui::ComboBox::from_id_salt("pad").selected_text(s.pad.clone()).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut s.pad, "x360".into(), "Xbox 360");
-                    ui.selectable_value(&mut s.pad, "ds4".into(), "DualShock 4");
-                });
+                egui::ComboBox::from_id_salt("pad")
+                    .selected_text(s.pad.clone())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut s.pad, "x360".into(), "Xbox 360");
+                        ui.selectable_value(&mut s.pad, "ds4".into(), "DualShock 4");
+                    });
                 ui.end_row();
                 ui.label("Video fps");
                 ui.add(egui::DragValue::new(&mut s.video_fps).range(1..=60));
@@ -1580,21 +1697,28 @@ try {{
                 ui.label("Fixed browser key");
                 ui.text_edit_singleline(&mut s.web_key);
                 ui.end_row();
-                ui.label("Browser key file");
+                ui.label("Browser key file (blank = home default)");
                 ui.text_edit_singleline(&mut s.web_key_file);
                 ui.end_row();
-                ui.label("Browser mDNS name");
-                ui.text_edit_singleline(&mut s.web_mdns_name);
-                ui.end_row();
             });
-            ui.label("mDNS name keeps Home Screen links working after IP changes. The browser pad uses plain HTTP on the local network.");
         ui.add_space(10.0);
         ui.checkbox(&mut s.no_rumble, "Disable rumble");
         ui.checkbox(&mut s.no_video, "Disable screen stream");
         ui.checkbox(&mut s.no_web, "Disable browser pad");
         ui.checkbox(&mut s.no_install_deps, "Skip Windows setup reminders");
         ui.checkbox(&mut s.check_updates, "Check GitHub for updates on launch");
-        if action_button(ui, "Apply and restart", ActionIcon::Replay, NEON_CYAN, compact_mode(ui)) {
+        ui.separator();
+        ui.heading("About");
+        ui.monospace(build_info::version_line());
+        ui.label("Plain LAN build: no TLS, mDNS or automatic downloads.");
+        ui.add_space(8.0);
+        if action_button(
+            ui,
+            "Apply and restart",
+            ActionIcon::Replay,
+            NEON_CYAN,
+            compact_mode(ui),
+        ) {
             self.start_server();
         }
     }
@@ -1614,7 +1738,11 @@ impl eframe::App for GuiApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         self.poll();
-        ctx.set_visuals(if self.dark { cyber_visuals() } else { egui::Visuals::light() });
+        ctx.set_visuals(if self.dark {
+            cyber_visuals()
+        } else {
+            egui::Visuals::light()
+        });
         ctx.request_repaint_after(Duration::from_millis(33));
     }
 
@@ -1672,21 +1800,36 @@ impl eframe::App for GuiApp {
             ui.horizontal(|ui| {
                 draw_app_title(ui, title_budget);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let theme_icon = if self.dark { ActionIcon::Sun } else { ActionIcon::Moon };
+                    let theme_icon = if self.dark {
+                        ActionIcon::Sun
+                    } else {
+                        ActionIcon::Moon
+                    };
                     let theme_label = if self.dark { "Light mode" } else { "Dark mode" };
                     if action_button(ui, theme_label, theme_icon, NEON_CYAN, compact) {
                         self.dark = !self.dark;
                     }
-                    let update_label = if self.checking { "Checking…" } else { "Check update" };
+                    let update_label = if self.checking {
+                        "Checking…"
+                    } else {
+                        "Check update"
+                    };
                     if action_button(ui, update_label, ActionIcon::Refresh, NEON_CYAN, compact) {
                         self.check_updates();
                     }
                     // First-time setup: always visible, collapses to a download icon.
-                    if action_button(ui, "Install dependencies", ActionIcon::Download, NEON_MAGENTA, compact) {
+                    if action_button(
+                        ui,
+                        "Install dependencies",
+                        ActionIcon::Download,
+                        NEON_MAGENTA,
+                        compact,
+                    ) {
                         self.confirm_install = true;
                     }
                     if !compact {
-                        ui.label(format!("v{APP_VERSION}"));
+                        ui.label(format!("v{APP_VERSION}"))
+                            .on_hover_text(build_info::version_line());
                     }
                 });
             });
@@ -1748,7 +1891,11 @@ impl eframe::App for GuiApp {
                     ui.colored_label(NEON_RED, self.error.as_str());
                 }
                 if !self.install_status.is_empty() {
-                    let color = if self.install_ok { NEON_GREEN } else { NEON_RED };
+                    let color = if self.install_ok {
+                        NEON_GREEN
+                    } else {
+                        NEON_RED
+                    };
                     ui.colored_label(color, self.install_status.as_str());
                 }
                 if !self.update_info.is_empty() {
@@ -1803,8 +1950,6 @@ fn parse_args() -> (Settings, bool) {
             "--pad" => settings.pad = args.next().unwrap_or_default(),
             "--web-key" => settings.web_key = args.next().unwrap_or_default(),
             "--web-key-file" => settings.web_key_file = args.next().unwrap_or_default(),
-            "--web-mdns-name" => settings.web_mdns_name = args.next().unwrap_or_default(),
-            "--no-mdns" => settings.web_mdns_name.clear(),
             _ => {}
         }
     }
@@ -1987,7 +2132,7 @@ mod tests {
         let payload = r#"{
             "running": true, "port": 9876, "max_phones": 8, "pad": "x360",
             "hostname": "pc", "video_port": 9877, "web_port": 9878,
-            "web_key": "abc", "web_mdns": "pc.local",
+            "web_key": "abc",
             "locked": true, "host_slot": 2,
             "problems": ["uinput missing"],
             "peers": [{"slot": 2, "name": "phone", "ip": "192.168.1.4",
@@ -1997,7 +2142,6 @@ mod tests {
         let status = Status::from_value(&value);
         assert!(status.running && status.locked);
         assert_eq!(status.web_key, "abc");
-        assert_eq!(status.web_mdns, "pc.local");
         assert_eq!(status.host_slot, 2);
         assert_eq!(status.problems, ["uinput missing"]);
         assert_eq!(status.peers.len(), 1);
@@ -2025,7 +2169,6 @@ mod tests {
     fn diagnostics_read_local_status_snapshot() {
         let mut settings = Settings::default();
         settings.check_updates = false;
-        settings.web_mdns_name.clear();
         let mut app = GuiApp::new(settings, true);
         app.status = Status::from_value(&serde_json::json!({
             "running": true,
@@ -2060,8 +2203,22 @@ mod tests {
 
     #[test]
     fn compares_release_tags() {
-        assert!(newer("v2.2.11", APP_VERSION));
-        assert!(newer("2.3", APP_VERSION));
+        let mut parts: Vec<u64> = APP_VERSION
+            .split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect();
+        if let Some(last) = parts.last_mut() {
+            *last += 1;
+        }
+        let next = format!(
+            "v{}",
+            parts
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(".")
+        );
+        assert!(newer(&next, APP_VERSION));
         assert!(!newer("v2.1.6", APP_VERSION));
         assert!(!newer("2.2.8", APP_VERSION));
         assert!(!newer("v2", "2.0.1"));
@@ -2083,7 +2240,10 @@ mod tests {
         app.poll();
         assert!(app.update_error.is_empty());
         assert!(app.update.is_none());
-        assert_eq!(app.update_info, "No releases available — you are up to date");
+        assert_eq!(
+            app.update_info,
+            "No releases available — you are up to date"
+        );
         tx.send(UpdateResult::Failed).unwrap();
         app.poll();
         assert_eq!(app.update_error, "Update check failed");
@@ -2145,23 +2305,14 @@ mod tests {
 
     #[test]
     fn pairing_codes_track_the_live_receiver_state() {
-        let running = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-one", "");
-        let restarted = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-two", "");
-        let stopped = pairing_links("192.168.1.5", "pc", 9876, 9878, "", "");
-        let mdns = pairing_links(
-            "192.168.1.5",
-            "pc",
-            9876,
-            9878,
-            "key-one",
-            "desk-pc.local",
-        );
-        assert!(running.pad.starts_with("vpad://connect?h=192.168.1.5&p=9876"));
-        assert_eq!(running.guest_pad, format!("{}&a=1", running.pad));
-        assert_eq!(running.guest_web, format!("{}&a=1", running.web));
+        let running = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-one");
+        let restarted = pairing_links("192.168.1.5", "pc", 9876, 9878, "key-two");
+        let stopped = pairing_links("192.168.1.5", "pc", 9876, 9878, "");
+        assert!(running
+            .pad
+            .starts_with("vpad://connect?h=192.168.1.5&p=9876"));
         assert!(running.web.starts_with("http://192.168.1.5:9878/?k="));
         assert!(restarted.web.starts_with("http://192.168.1.5:9878/?k="));
-        assert!(mdns.web.starts_with("http://desk-pc.local:9878/?k="));
         assert_ne!(running.web, restarted.web);
         assert_ne!(running.web, stopped.web);
         // The cache key must change with the payload or the old QR is redrawn.
@@ -2195,10 +2346,13 @@ mod tests {
         assert!(!config.install_deps);
         assert_eq!(config.web_key, "key");
     }
-
 }
 
 fn main() -> eframe::Result<()> {
+    if env::args().skip(1).any(|arg| arg == "--version") {
+        println!("{}", build_info::version_line());
+        return Ok(());
+    }
     install_signal_handlers();
     let (settings, manual) = parse_args();
     let options = eframe::NativeOptions {

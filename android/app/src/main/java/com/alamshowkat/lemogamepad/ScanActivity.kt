@@ -47,7 +47,6 @@ data class QrTarget(
     val host: String,
     val port: Int,
     val name: String,
-    val auto: Boolean = false,
 )
 
 class ScanActivity : Activity() {
@@ -135,8 +134,8 @@ class ScanActivity : Activity() {
         val sv = QrScannerView(this)
         sv.onResult = { raw -> handleCode(raw) }
         // The decoder reports its own miss/unavailable strings. Swap them for
-        // layout wording in layout mode so the hint never tells a guest to scan
-        // the PC's pairing QR here.
+        // layout wording in layout mode so the hint never tells the user to
+        // scan the PC's pairing QR here.
         sv.onFailure = { message ->
             hint?.text = if (!layoutMode) message else when {
                 message.startsWith("Point the camera") ->
@@ -178,8 +177,7 @@ class ScanActivity : Activity() {
             Intent()
                 .putExtra(EXTRA_HOST, parsed.host)
                 .putExtra(EXTRA_PORT, parsed.port)
-                .putExtra(EXTRA_NAME, parsed.name)
-                .putExtra(EXTRA_AUTO, parsed.auto),
+                .putExtra(EXTRA_NAME, parsed.name),
         )
         finish()
     }
@@ -230,7 +228,6 @@ class ScanActivity : Activity() {
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
         const val EXTRA_NAME = "name"
-        const val EXTRA_AUTO = "auto"
         // Layout sharing reuses the camera scanner with a different payload.
         const val EXTRA_LAYOUT_MODE = "layout_mode"
         const val EXTRA_LAYOUT_PAYLOAD = "layout_payload"
@@ -261,9 +258,8 @@ class ScanActivity : Activity() {
                 val host = values["h"] ?: values["host"] ?: return null
                 val port = values["p"]?.toIntOrNull() ?: values["port"]?.toIntOrNull() ?: Proto.PORT
                 val name = values["n"] ?: values["name"] ?: ""
-                val auto = values["a"] == "1" || values["auto"] == "1"
                 if (host.isBlank()) return null
-                return QrTarget(host, port.coerceIn(1, 65534), name, auto)
+                return QrTarget(host, port.coerceIn(1, 65534), name)
             }
 
             val bits = s.split(':')

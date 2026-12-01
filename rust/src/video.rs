@@ -79,9 +79,18 @@ impl VideoServer {
 
     pub fn stop(&mut self) {
         self.running.store(false, Ordering::Relaxed);
-        for client in self.clients.lock().unwrap_or_else(|err| err.into_inner()).drain(..) {
+        for client in self
+            .clients
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .drain(..)
+        {
             client.alive.store(false, Ordering::Relaxed);
-            let _ = client.socket.lock().unwrap_or_else(|err| err.into_inner()).shutdown(Shutdown::Both);
+            let _ = client
+                .socket
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .shutdown(Shutdown::Both);
         }
         if let Some(thread) = self.serve_thread.take() {
             let _ = thread.join();
@@ -269,7 +278,11 @@ fn send_loop(client: Arc<VideoClient>) {
         }
     }
     client.alive.store(false, Ordering::Relaxed);
-    let _ = client.socket.lock().unwrap_or_else(|err| err.into_inner()).shutdown(Shutdown::Both);
+    let _ = client
+        .socket
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .shutdown(Shutdown::Both);
 }
 
 fn capture_loop(
@@ -301,7 +314,9 @@ fn capture_loop(
         if now < deadline {
             // Python sleeps to 2 ms before the deadline and spins the last
             // slice, avoiding scheduler slack dropping 60 fps to ~55 fps.
-            let spin_start = deadline.checked_sub(Duration::from_millis(2)).unwrap_or(now);
+            let spin_start = deadline
+                .checked_sub(Duration::from_millis(2))
+                .unwrap_or(now);
             if spin_start > now {
                 thread::sleep(spin_start - now);
             }
@@ -309,7 +324,8 @@ fn capture_loop(
                 std::hint::spin_loop();
             }
         } else {
-            let missed = ((now.duration_since(deadline).as_nanos() / interval.as_nanos()) + 1) as u32;
+            let missed =
+                ((now.duration_since(deadline).as_nanos() / interval.as_nanos()) + 1) as u32;
             deadline += interval * missed;
         }
         deadline += interval;
@@ -323,7 +339,10 @@ fn capture_loop(
                 continue;
             }
         };
-        capture_problem.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        capture_problem
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
 
         let mut profiles: Vec<&str> = groups.iter().map(|client| client.profile).collect();
         profiles.sort_unstable();
@@ -351,7 +370,10 @@ fn capture_loop(
             }
         }
         for client in groups {
-            if let Some((_, packet)) = encoded.iter().find(|(profile, _)| *profile == client.profile) {
+            if let Some((_, packet)) = encoded
+                .iter()
+                .find(|(profile, _)| *profile == client.profile)
+            {
                 let mut queue = client.queue.lock().unwrap_or_else(|err| err.into_inner());
                 *queue = Some(packet.clone());
             }
@@ -376,7 +398,9 @@ fn profile_options(profile: &str, fps: u32, width: u32, quality: u8) -> (u32, u3
 }
 
 fn grab_screen() -> Result<DynamicImage, String> {
-    let forced = std::env::var("LEMO_CAPTURE").unwrap_or_default().to_lowercase();
+    let forced = std::env::var("LEMO_CAPTURE")
+        .unwrap_or_default()
+        .to_lowercase();
     let session = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         "wayland"
     } else if std::env::var_os("DISPLAY").is_some() {
@@ -387,9 +411,28 @@ fn grab_screen() -> Result<DynamicImage, String> {
     let mut attempts: Vec<(String, Vec<String>, bool)> = Vec::new();
     if !forced.is_empty() {
         match forced.as_str() {
-            "grim" => attempts.push(("grim".into(), vec!["grim".into(), "-t".into(), "ppm".into(), "-".into()], true)),
-            "spectacle" => attempts.push(("spectacle".into(), vec!["spectacle".into(), "-b".into(), "-n".into(), "-f".into(), "-o".into(), "{file}".into()], false)),
-            "gnome-screenshot" => attempts.push(("gnome-screenshot".into(), vec!["gnome-screenshot".into(), "-f".into(), "{file}".into()], false)),
+            "grim" => attempts.push((
+                "grim".into(),
+                vec!["grim".into(), "-t".into(), "ppm".into(), "-".into()],
+                true,
+            )),
+            "spectacle" => attempts.push((
+                "spectacle".into(),
+                vec![
+                    "spectacle".into(),
+                    "-b".into(),
+                    "-n".into(),
+                    "-f".into(),
+                    "-o".into(),
+                    "{file}".into(),
+                ],
+                false,
+            )),
+            "gnome-screenshot" => attempts.push((
+                "gnome-screenshot".into(),
+                vec!["gnome-screenshot".into(), "-f".into(), "{file}".into()],
+                false,
+            )),
             // Python's mss backend is Windows-only in practice. Use the
             // native PowerShell screen grab rather than a Python helper.
             "mss" => attempts.push(("powershell".into(), vec![], true)),
@@ -397,20 +440,61 @@ fn grab_screen() -> Result<DynamicImage, String> {
         }
     } else if session == "wayland" {
         if which("grim") {
-            attempts.push(("grim".into(), vec!["grim".into(), "-t".into(), "ppm".into(), "-".into()], true));
+            attempts.push((
+                "grim".into(),
+                vec!["grim".into(), "-t".into(), "ppm".into(), "-".into()],
+                true,
+            ));
         }
         if which("spectacle") {
-            attempts.push(("spectacle".into(), vec!["spectacle".into(), "-b".into(), "-n".into(), "-f".into(), "-o".into(), "{file}".into()], false));
+            attempts.push((
+                "spectacle".into(),
+                vec![
+                    "spectacle".into(),
+                    "-b".into(),
+                    "-n".into(),
+                    "-f".into(),
+                    "-o".into(),
+                    "{file}".into(),
+                ],
+                false,
+            ));
         }
         if which("gnome-screenshot") {
-            attempts.push(("gnome-screenshot".into(), vec!["gnome-screenshot".into(), "-f".into(), "{file}".into()], false));
+            attempts.push((
+                "gnome-screenshot".into(),
+                vec!["gnome-screenshot".into(), "-f".into(), "{file}".into()],
+                false,
+            ));
         }
-        attempts.push(("import".into(), vec!["import".into(), "-window".into(), "root".into(), "ppm:-".into()], true));
+        attempts.push((
+            "import".into(),
+            vec![
+                "import".into(),
+                "-window".into(),
+                "root".into(),
+                "ppm:-".into(),
+            ],
+            true,
+        ));
     } else if cfg!(windows) {
         attempts.push(("powershell".into(), vec![], true));
     } else {
-        attempts.push(("import".into(), vec!["import".into(), "-window".into(), "root".into(), "ppm:-".into()], true));
-        attempts.push(("scrot".into(), vec!["scrot".into(), "-o".into(), "{file}".into()], false));
+        attempts.push((
+            "import".into(),
+            vec![
+                "import".into(),
+                "-window".into(),
+                "root".into(),
+                "ppm:-".into(),
+            ],
+            true,
+        ));
+        attempts.push((
+            "scrot".into(),
+            vec!["scrot".into(), "-o".into(), "{file}".into()],
+            false,
+        ));
     }
     if attempts.is_empty() {
         return Err("no screen capture backend is available".into());
@@ -423,10 +507,7 @@ fn grab_screen() -> Result<DynamicImage, String> {
             Err(err) => problems.push(format!("{name}: {err}")),
         }
     }
-    Err(format!(
-        "screen capture failed ({})",
-        problems.join("; ")
-    ))
+    Err(format!("screen capture failed ({})", problems.join("; ")))
 }
 
 fn once(name: &str, argv: &[String], to_stdout: bool) -> Result<DynamicImage, String> {

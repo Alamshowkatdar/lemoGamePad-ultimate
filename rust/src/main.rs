@@ -1,6 +1,6 @@
+mod build_info;
 mod cli;
 mod log;
-mod mdns;
 mod pad;
 mod proto;
 mod qr;
@@ -56,10 +56,17 @@ fn main() {
         return;
     }
 
-    config.web_key = util::resolve_web_key(&config.web_key, &config.web_key_file);
-    if config.web && config.web_key.is_empty() {
-        eprintln!("Browser key must not be empty.");
-        std::process::exit(2);
+    if config.web {
+        // A stable default keeps saved Home Screen URLs valid across restarts.
+        // Explicit --web-key / --web-key-file still win.
+        if config.web_key.is_empty() && config.web_key_file.is_empty() {
+            config.web_key_file = util::default_web_key_file();
+        }
+        config.web_key = util::resolve_web_key(&config.web_key, &config.web_key_file);
+        if config.web_key.is_empty() {
+            eprintln!("Browser key must not be empty.");
+            std::process::exit(2);
+        }
     }
     if config.install_deps {
         // The native binary has no Python packages to install. Windows users

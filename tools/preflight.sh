@@ -5,25 +5,18 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
-echo "==> Version labels"
-python3 tools/check_versions.py
-
-echo "==> Rust check and tests (offline)"
+echo "==> Shared build/test entrypoint (offline check-only)"
+python3 tools/build_release.py --check-only --offline
 cargo check --locked --offline --manifest-path rust/Cargo.toml
-cargo test --locked --offline --manifest-path rust/Cargo.toml
-
-echo "==> PC tests"
-for suite in test_protocol.py test_web.py test_desktop_gui.py test_multi.py test_latency.py; do
-    echo "  $suite"
-    (cd pc && python3 "$suite")
-done
 
 echo "==> Android lint and debug APK (offline)"
 (
     cd android
     # A stale ANDROID_SDK_ROOT from another checkout wins over ANDROID_HOME in
-    # the Android Gradle plugin, so drop it for this build.
-    env -u ANDROID_SDK_ROOT ANDROID_HOME=/tmp/opencode/android-sdk \
+    # the Android Gradle plugin, so drop it for this build. CI sets ANDROID_HOME;
+    # local runs can point it at any SDK with platform 34 and Build Tools 36.
+    sdk="${ANDROID_HOME:-/tmp/opencode/android-sdk}"
+    env -u ANDROID_SDK_ROOT ANDROID_HOME="$sdk" \
         ./gradlew --offline --no-daemon lintDebug assembleDebug
 )
 

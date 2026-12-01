@@ -15,6 +15,7 @@ android/local.properties
 pc/.venv/
 pc/build/
 pc/dist/
+dist/
 pc/*.spec
 rust/target/
 __pycache__/
@@ -27,10 +28,6 @@ lemoGamePad-qr-*.png
 pc/lemoGamePad-qr-*.png
 lemoGamePad-web-qr-*.png
 pc/lemoGamePad-web-qr-*.png
-lemoGamePad-guest-qr-*.png
-pc/lemoGamePad-guest-qr-*.png
-lemoGamePad-web-guest-qr-*.png
-pc/lemoGamePad-web-guest-qr-*.png
 
 # --- editors / OS ----------------------------------------------------------
 .vscode/

@@ -29,6 +29,20 @@
       <button id="offline-reconnect" type="button">RECONNECT</button>
     </div>
 
+    <div id="network-card" hidden role="status" aria-live="polite">
+      <div class="title-row">
+        <b>PC ADDRESS CHANGED</b>
+        <button id="network-close" class="card-help" type="button" aria-label="Dismiss address change">&times;</button>
+      </div>
+      <p id="network-text" class="tiny">
+        The PC is now at a new LAN address. Copy the new link and use it on this device.
+      </p>
+      <div class="row actions">
+        <button id="network-later" class="action" type="button">LATER</button>
+        <button id="network-copy" class="action primary" type="button">COPY NEW LINK</button>
+      </div>
+    </div>
+
     <div id="ios-home-card" hidden role="status" aria-live="polite">
       <div class="title-row">
         <b>ADD TO HOME SCREEN</b>
@@ -78,7 +92,7 @@
       <header class="sheet-head">
         <div class="sheet-titles">
           <p id="settings-title" class="eyebrow">CONTROL CENTRE</p>
-          <p class="author">LEMOGAMEPAD ULTIMATE &middot; <span id="app-version">v2.2.10</span></p>
+          <p class="author">LEMOGAMEPAD ULTIMATE &middot; <span id="app-version">v2.2.11</span></p>
         </div>
         <div class="head-actions">
           <button id="setup-open" class="head-action" type="button" aria-label="Replay setup guide">SETUP</button>
@@ -280,7 +294,7 @@
           </section>
         </div>
 
-        <p class="footer">lemoGamePad ultimate&trade;<br>by Alam showkat &middot; <span id="footer-version">v2.2.10</span></p>
+        <p class="footer">lemoGamePad ultimate&trade;<br>by Alam showkat &middot; <span id="footer-version">v2.2.11</span></p>
       </div>
     </aside>
   </div>

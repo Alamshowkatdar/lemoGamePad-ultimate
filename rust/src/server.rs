@@ -3,17 +3,15 @@
 
 use crate::cli::Config;
 use crate::log;
-use crate::mdns::Mdns;
 use crate::pad::{backend_status, create_pad, RumbleEvent, VirtualPad};
 use crate::proto::{
-    offer, pong, qr_payload, rumble, seq_newer, slot_ask, slot_result, InputState, Header,
+    offer, pong, qr_payload, rumble, seq_newer, slot_ask, slot_result, Header, InputState,
     MSG_DISCOVER, MSG_INPUT, MSG_PARTY_LOCK, MSG_PING, MSG_SLOT_REQUEST, MSG_SLOT_VOTE,
     SLOT_ACCEPTED, SLOT_CANCELLED, SLOT_DECLINED, SLOT_TIMEOUT, SLOT_UNAVAILABLE,
 };
 use crate::qr;
 use crate::util::{
-    json_string, local_ips, now, pack_addresses, random_u32, safe_ip, status_file_path,
-    uri_escape,
+    json_string, local_ips, now, pack_addresses, random_u32, safe_ip, status_file_path, uri_escape,
 };
 use crate::video::VideoServer;
 use crate::web::{cleanup_relay, WebHost, WebServer, WsConnection};
@@ -117,7 +115,6 @@ pub struct Server {
     wifi_qr: bool,
     web_port: u16,
     web_key: String,
-    web_mdns: String,
     web_enabled: bool,
     rumble_enabled: AtomicBool,
     running: AtomicBool,
@@ -129,7 +126,6 @@ pub struct Server {
     rumble_tx: Sender<RumbleEvent>,
     rumble_rx: Mutex<Receiver<RumbleEvent>>,
     web: Mutex<Option<WebServer<Server>>>,
-    mdns: Mutex<Option<Mdns>>,
     video: Mutex<Option<VideoServer>>,
     ip_cache: Mutex<(Vec<[u8; 4]>, f64)>,
     status_thread: Mutex<Option<JoinHandle<()>>>,
@@ -183,24 +179,6 @@ impl Server {
             last_housekeeping: 0.0,
             full_logged_at: 0.0,
         };
-        let mdns = if !config.web || config.web_mdns_name.is_empty() {
-            None
-        } else {
-            match Mdns::start(&config.web_mdns_name, config.web_port) {
-                Ok(responder) => Some(responder),
-                Err(error) => {
-                    log::line(format!(
-                        "[web] mDNS name unavailable ({error}); using the LAN IP link"
-                    ));
-                    None
-                }
-            }
-        };
-        let web_mdns = if mdns.is_some() {
-            config.web_mdns_name.clone()
-        } else {
-            String::new()
-        };
         let server = Self {
             port: config.port,
             hostname: crate::util::hostname(),
@@ -212,7 +190,6 @@ impl Server {
             wifi_qr: config.wifi_qr,
             web_port: config.web_port,
             web_key: config.web_key.clone(),
-            web_mdns,
             web_enabled: config.web,
             rumble_enabled: AtomicBool::new(config.rumble),
             running: AtomicBool::new(true),
@@ -222,7 +199,6 @@ impl Server {
             rumble_tx,
             rumble_rx: Mutex::new(rumble_rx),
             web: Mutex::new(None),
-            mdns: Mutex::new(mdns),
             video: Mutex::new(if config.video {
                 Some(VideoServer::new(
                     config.video_port,
@@ -254,21 +230,31 @@ impl Server {
     }
 
     pub fn run(self: &Arc<Self>) {
-        if let Some(video) = self.video.lock().unwrap_or_else(|err| err.into_inner()).as_mut() {
+        if let Some(video) = self
+            .video
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_mut()
+        {
             video.start();
         }
-        if let Some(web) = self.web.lock().unwrap_or_else(|err| err.into_inner()).as_mut() {
+        if let Some(web) = self
+            .web
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_mut()
+        {
             if let Err(err) = web.start() {
                 log::line(format!("[web] browser pad could not start: {err}"));
             }
         }
-        if let Some(mdns) = self.mdns.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
-            mdns.announce();
-        }
         self.print_banner();
         self.publish_status(true);
         let worker = self.clone();
-        *self.status_thread.lock().unwrap_or_else(|err| err.into_inner()) =
+        *self
+            .status_thread
+            .lock()
+            .unwrap_or_else(|err| err.into_inner()) =
             Some(thread::spawn(move || worker.status_loop()));
 
         while self.running.load(Ordering::Relaxed) {
@@ -308,14 +294,21 @@ impl Server {
         // Take the WebServer out so its Drop runs. It holds Arc<Self> as its
         // host, so leaving it in place keeps a reference cycle alive and the
         // UDP socket bound after Stop.
-        if let Some(web) = self.web.lock().unwrap_or_else(|err| err.into_inner()).take() {
+        if let Some(web) = self
+            .web
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take()
+        {
             drop(web);
         }
-        if let Some(video) = self.video.lock().unwrap_or_else(|err| err.into_inner()).as_mut() {
+        if let Some(video) = self
+            .video
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_mut()
+        {
             video.stop();
-        }
-        if let Some(mdns) = self.mdns.lock().unwrap_or_else(|err| err.into_inner()).take() {
-            mdns.stop();
         }
         self.release_pads();
         self.publish_status(false);
@@ -394,7 +387,9 @@ impl Server {
 
     // --------------------------------------------------------------- discovery
     fn handle_discover(&self, data: &[u8], addr: SocketAddr) {
-        let Some(header) = Header::parse(data) else { return };
+        let Some(header) = Header::parse(data) else {
+            return;
+        };
         let mut token = header.token;
         if token == 0 {
             let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
@@ -537,7 +532,13 @@ impl Server {
         }
         if moved_from >= 0 {
             let from = moved_from as usize;
-            if let Some(peer) = self.state.lock().unwrap_or_else(|err| err.into_inner()).peers.get(&token) {
+            if let Some(peer) = self
+                .state
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .peers
+                .get(&token)
+            {
                 log::line(format!(
                     "controller moved: {} (pad {} -> {})",
                     peer.describe(),
@@ -555,7 +556,9 @@ impl Server {
         let (description, host_changed, cancelled) = {
             let mut cancelled = Vec::new();
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
-            let Some(peer) = state.peers.get(&token) else { return };
+            let Some(peer) = state.peers.get(&token) else {
+                return;
+            };
             let description = peer.describe();
             state.peers.remove(&token);
             if state.host_token == Some(token) {
@@ -572,13 +575,26 @@ impl Server {
                     continue;
                 }
                 state.swaps.remove(&swap.id);
-                let other = if swap.requester == token { swap.target } else { swap.requester };
+                let other = if swap.requester == token {
+                    swap.target
+                } else {
+                    swap.requester
+                };
                 if !state.peers.contains_key(&other) {
                     continue;
                 }
                 let slot = Self::slot_of(&state, other).unwrap_or(0) as u8 + 1;
-                let code = if swap.target == token { SLOT_UNAVAILABLE } else { SLOT_CANCELLED };
-                cancelled.push(ResultMsg { token: other, id: swap.id, code, slot });
+                let code = if swap.target == token {
+                    SLOT_UNAVAILABLE
+                } else {
+                    SLOT_CANCELLED
+                };
+                cancelled.push(ResultMsg {
+                    token: other,
+                    id: swap.id,
+                    code,
+                    slot,
+                });
             }
             let result = self.sync_host_locked(&mut state, None);
             cancelled.extend(result.1);
@@ -702,8 +718,14 @@ impl Server {
         };
         let slot = {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
-            let Some(peer) = state.peers.get_mut(&token) else { return 0 };
-            let gap = if peer.last_packet != 0.0 { time - peer.last_packet } else { 0.0 };
+            let Some(peer) = state.peers.get_mut(&token) else {
+                return 0;
+            };
+            let gap = if peer.last_packet != 0.0 {
+                time - peer.last_packet
+            } else {
+                0.0
+            };
             peer.last_packet = time;
             peer.last_seen = time;
             peer.packet_count += 1;
@@ -726,7 +748,13 @@ impl Server {
             peer.slot as u32 + 1
         };
         if fresh {
-            if let Some(peer) = self.state.lock().unwrap_or_else(|err| err.into_inner()).peers.get(&token) {
+            if let Some(peer) = self
+                .state
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .peers
+                .get(&token)
+            {
                 log::line(format!(
                     "controller connected: {} (pad {}/{})",
                     peer.describe(),
@@ -749,12 +777,24 @@ impl Server {
     }
 
     fn handle_input(&self, data: &[u8], addr: SocketAddr, time: f64) {
-        let Some(header) = Header::parse(data) else { return };
+        let Some(header) = Header::parse(data) else {
+            return;
+        };
         if header.token == 0 {
             return;
         }
-        let Some(state) = InputState::parse(data, header) else { return };
-        self.submit_input(header.token, addr, time, state, state.want_slot, "phone", false);
+        let Some(state) = InputState::parse(data, header) else {
+            return;
+        };
+        self.submit_input(
+            header.token,
+            addr,
+            time,
+            state,
+            state.want_slot,
+            "phone",
+            false,
+        );
     }
 
     fn flush_inputs(&self, time: f64) {
@@ -767,7 +807,9 @@ impl Server {
         }
         let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
         for (token, input) in pending {
-            let Some(index) = Self::slot_of(&state, token) else { continue };
+            let Some(index) = Self::slot_of(&state, token) else {
+                continue;
+            };
             if state.slots[index].peer != Some(token) {
                 continue;
             }
@@ -865,7 +907,9 @@ impl Server {
     fn send_result(&self, message: ResultMsg) {
         let (web, addr) = {
             let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
-            let Some(peer) = state.peers.get(&message.token) else { return };
+            let Some(peer) = state.peers.get(&message.token) else {
+                return;
+            };
             (peer.web_send, peer.addr)
         };
         if web {
@@ -889,7 +933,9 @@ impl Server {
     fn send_ask(&self, swap: &Swap) {
         let (web, addr) = {
             let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
-            let Some(peer) = state.peers.get(&swap.target) else { return };
+            let Some(peer) = state.peers.get(&swap.target) else {
+                return;
+            };
             (peer.web_send, peer.addr)
         };
         if web {
@@ -1063,7 +1109,8 @@ impl Server {
                         None => {
                             if let Some(swap) = existing {
                                 state.swaps.remove(&swap.id);
-                                let slot = Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
+                                let slot =
+                                    Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
                                 results.push(ResultMsg {
                                     token: swap.target,
                                     id: swap.id,
@@ -1071,7 +1118,11 @@ impl Server {
                                     slot,
                                 });
                             }
-                            self.move_peer_locked(&mut state, requester, usize::from(target_slot) - 1);
+                            self.move_peer_locked(
+                                &mut state,
+                                requester,
+                                usize::from(target_slot) - 1,
+                            );
                             results.push(ResultMsg {
                                 token: requester,
                                 id: Self::next_swap_id(&mut state),
@@ -1082,7 +1133,8 @@ impl Server {
                         Some(target) if target == requester => {
                             if let Some(swap) = existing {
                                 state.swaps.remove(&swap.id);
-                                let slot = Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
+                                let slot =
+                                    Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
                                 results.push(ResultMsg {
                                     token: swap.target,
                                     id: swap.id,
@@ -1110,7 +1162,9 @@ impl Server {
                                 if let Some(swap) = existing {
                                     if swap.id != mutual.id {
                                         state.swaps.remove(&swap.id);
-                                        let slot = Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
+                                        let slot = Self::slot_of(&state, swap.target).unwrap_or(0)
+                                            as u8
+                                            + 1;
                                         results.push(ResultMsg {
                                             token: swap.target,
                                             id: swap.id,
@@ -1141,7 +1195,8 @@ impl Server {
                                             code: SLOT_UNAVAILABLE,
                                             slot: from_slot,
                                         });
-                                        let slot = Self::slot_of(&state, target).unwrap_or(0) as u8 + 1;
+                                        let slot =
+                                            Self::slot_of(&state, target).unwrap_or(0) as u8 + 1;
                                         results.push(ResultMsg {
                                             token: target,
                                             id: mutual.id,
@@ -1196,7 +1251,8 @@ impl Server {
                             if !handled {
                                 if let Some(swap) = existing {
                                     state.swaps.remove(&swap.id);
-                                    let slot = Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
+                                    let slot =
+                                        Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
                                     results.push(ResultMsg {
                                         token: swap.target,
                                         id: swap.id,
@@ -1222,7 +1278,10 @@ impl Server {
                 }
             }
             let skip = if state.slots[0].peer.is_none()
-                && state.peers.get(&requester).is_some_and(|peer| peer.slot != 0)
+                && state
+                    .peers
+                    .get(&requester)
+                    .is_some_and(|peer| peer.slot != 0)
             {
                 Some(requester)
             } else {
@@ -1252,7 +1311,9 @@ impl Server {
             if state.locked && state.host_token != Some(voter) {
                 return;
             }
-            let Some(swap) = state.swaps.get(&request_id).copied() else { return };
+            let Some(swap) = state.swaps.get(&request_id).copied() else {
+                return;
+            };
             if swap.target != voter {
                 return;
             }
@@ -1274,7 +1335,8 @@ impl Server {
                         });
                     }
                     None => {
-                        let requester_slot = Self::slot_of(&state, swap.requester).unwrap_or(0) as u8 + 1;
+                        let requester_slot =
+                            Self::slot_of(&state, swap.requester).unwrap_or(0) as u8 + 1;
                         let voter_slot = Self::slot_of(&state, voter).unwrap_or(0) as u8 + 1;
                         results.push(ResultMsg {
                             token: swap.requester,
@@ -1291,7 +1353,9 @@ impl Server {
                     }
                 }
             } else {
-                state.swap_cooldown.insert((swap.requester, voter), time + SWAP_COOLDOWN);
+                state
+                    .swap_cooldown
+                    .insert((swap.requester, voter), time + SWAP_COOLDOWN);
                 let slot = Self::slot_of(&state, swap.requester).unwrap_or(0) as u8 + 1;
                 results.push(ResultMsg {
                     token: swap.requester,
@@ -1301,7 +1365,10 @@ impl Server {
                 });
             }
             let skip = if state.slots[0].peer.is_none()
-                && state.peers.get(&swap.requester).is_some_and(|peer| peer.slot != 0)
+                && state
+                    .peers
+                    .get(&swap.requester)
+                    .is_some_and(|peer| peer.slot != 0)
             {
                 Some(swap.requester)
             } else {
@@ -1330,8 +1397,16 @@ impl Server {
             for swap in swaps {
                 let requester = state.peers.contains_key(&swap.requester);
                 let target = state.peers.contains_key(&swap.target);
-                let first = if requester { Self::slot_of(&state, swap.requester) } else { None };
-                let second = if target { Self::slot_of(&state, swap.target) } else { None };
+                let first = if requester {
+                    Self::slot_of(&state, swap.requester)
+                } else {
+                    None
+                };
+                let second = if target {
+                    Self::slot_of(&state, swap.target)
+                } else {
+                    None
+                };
                 if !requester
                     || !target
                     || first != Some(usize::from(swap.from_slot.saturating_sub(1)))
@@ -1408,7 +1483,8 @@ impl Server {
                 let swaps: Vec<Swap> = state.swaps.values().copied().collect();
                 for swap in swaps {
                     state.swaps.remove(&swap.id);
-                    let requester_slot = Self::slot_of(&state, swap.requester).unwrap_or(0) as u8 + 1;
+                    let requester_slot =
+                        Self::slot_of(&state, swap.requester).unwrap_or(0) as u8 + 1;
                     let target_slot = Self::slot_of(&state, swap.target).unwrap_or(0) as u8 + 1;
                     cancelled.push(ResultMsg {
                         token: swap.requester,
@@ -1429,7 +1505,11 @@ impl Server {
             self.send_result(notice);
         }
         if changed {
-            log::line(if enabled { "party lock on" } else { "party lock off" });
+            log::line(if enabled {
+                "party lock on"
+            } else {
+                "party lock off"
+            });
         }
         self.broadcast_party_state();
     }
@@ -1438,7 +1518,9 @@ impl Server {
     fn send_rumble(&self, token: u32, small: u8, large: u8) {
         let (web, addr) = {
             let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
-            let Some(peer) = state.peers.get(&token) else { return };
+            let Some(peer) = state.peers.get(&token) else {
+                return;
+            };
             (peer.web_send, peer.addr)
         };
         if web {
@@ -1456,7 +1538,9 @@ impl Server {
         if !self.rumble_enabled.load(Ordering::Relaxed) {
             return;
         }
-        let Some(lock) = self.rumble_locks.get(index) else { return };
+        let Some(lock) = self.rumble_locks.get(index) else {
+            return;
+        };
         let _guard = lock.lock().unwrap_or_else(|err| err.into_inner());
         let token = {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
@@ -1492,7 +1576,9 @@ impl Server {
         // Hold each slot's send lock while re-reading and sending. A stop that
         // lands in the middle of this loop then wins, matching PadSlot's lock.
         for index in 0..self.rumble_locks.len() {
-            let Some(lock) = self.rumble_locks.get(index) else { continue };
+            let Some(lock) = self.rumble_locks.get(index) else {
+                continue;
+            };
             let _guard = lock.lock().unwrap_or_else(|err| err.into_inner());
             let level = {
                 let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
@@ -1521,7 +1607,10 @@ impl Server {
             }
             state.last_housekeeping = time;
             for (&token, peer) in state.peers.iter_mut() {
-                if peer.last_packet != 0.0 && !peer.released && time - peer.last_packet > self.release_after {
+                if peer.last_packet != 0.0
+                    && !peer.released
+                    && time - peer.last_packet > self.release_after
+                {
                     peer.released = true;
                     idle.push(token);
                 }
@@ -1546,7 +1635,13 @@ impl Server {
                     }
                 }
             }
-            if let Some(peer) = self.state.lock().unwrap_or_else(|err| err.into_inner()).peers.get(&token) {
+            if let Some(peer) = self
+                .state
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .peers
+                .get(&token)
+            {
                 log::line(format!(
                     "controller idle: {} - buttons released",
                     peer.describe()
@@ -1561,7 +1656,9 @@ impl Server {
 
     // ----------------------------------------------------------------- dispatch
     fn dispatch(&self, data: &[u8], addr: SocketAddr, time: f64) {
-        let Some(header) = Header::parse(data) else { return };
+        let Some(header) = Header::parse(data) else {
+            return;
+        };
         match header.mtype {
             MSG_DISCOVER => self.handle_discover(data, addr),
             MSG_PING => self.handle_ping(data, addr, time, header),
@@ -1637,21 +1734,29 @@ impl Server {
             (
                 state.locked,
                 state.host_token,
-                state.web_senders.iter().map(|(token, connection)| (*token, connection.clone())).collect::<Vec<_>>(),
+                state
+                    .web_senders
+                    .iter()
+                    .map(|(token, connection)| (*token, connection.clone()))
+                    .collect::<Vec<_>>(),
             )
         };
         let on = if locked { "true" } else { "false" };
         for (token, connection) in connections {
-            let is_host = if Some(token) == host_token { "true" } else { "false" };
-            connection.send_json(&format!(
-                "{{\"t\":\"ps\",\"on\":{on},\"host\":{is_host}}}"
-            ));
+            let is_host = if Some(token) == host_token {
+                "true"
+            } else {
+                "false"
+            };
+            connection.send_json(&format!("{{\"t\":\"ps\",\"on\":{on},\"host\":{is_host}}}"));
         }
     }
 
     fn web_ping(&self, token: u32) -> u32 {
         let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
-        let Some(peer) = state.peers.get_mut(&token) else { return 0 };
+        let Some(peer) = state.peers.get_mut(&token) else {
+            return 0;
+        };
         peer.last_seen = now();
         peer.slot as u32 + 1
     }
@@ -1684,8 +1789,16 @@ impl Server {
         }
         let mut parts = Vec::new();
         for peer in &peers {
-            let battery = if peer.battery == 255 { "?".into() } else { format!("{}%", peer.battery) };
-            let loss = if peer.lost != 0 { format!(" {} lost", peer.lost) } else { String::new() };
+            let battery = if peer.battery == 255 {
+                "?".into()
+            } else {
+                format!("{}%", peer.battery)
+            };
+            let loss = if peer.lost != 0 {
+                format!(" {} lost", peer.lost)
+            } else {
+                String::new()
+            };
             parts.push(format!(
                 "P{} {} {:4.0} pkt/s{} bat {}",
                 peer.slot + 1,
@@ -1695,14 +1808,24 @@ impl Server {
                 battery
             ));
         }
-        format!("  {}/{} {}", peers.len(), self.max_phones, parts.join(" | "))
+        format!(
+            "  {}/{} {}",
+            peers.len(),
+            self.max_phones,
+            parts.join(" | ")
+        )
     }
 
     /// Publish a small JSON snapshot for the desktop panel. This is local-only
     /// and never changes the UDP/WebSocket protocol.
     fn publish_status(&self, running: bool) {
         let mut problems = self.pad_errors();
-        if let Some(video) = self.video.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
+        if let Some(video) = self
+            .video
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+        {
             if !video.problem().is_empty() {
                 problems.push(format!("screen: {}", video.problem()));
             }
@@ -1733,11 +1856,7 @@ impl Server {
                 };
                 slot(left).cmp(&slot(right))
             });
-            (
-                items.join(","),
-                state.host_token,
-                state.locked,
-            )
+            (items.join(","), state.host_token, state.locked)
         };
         let (peers_json, host_token, locked) = peers;
         let host_slot = host_token.and_then(|token| {
@@ -1760,7 +1879,7 @@ impl Server {
             .collect::<Vec<_>>()
             .join(",");
         let payload = format!(
-            "{{\"running\":{},\"port\":{},\"max_phones\":{},\"pad\":{},\"hostname\":{},\"video_port\":{},\"web_port\":{},\"web_key\":{},\"web_mdns\":{},\"locked\":{},\"host_slot\":{},\"problems\":[{}],\"peers\":[{}]}}",
+            "{{\"running\":{},\"port\":{},\"max_phones\":{},\"pad\":{},\"hostname\":{},\"video_port\":{},\"web_port\":{},\"web_key\":{},\"locked\":{},\"host_slot\":{},\"problems\":[{}],\"peers\":[{}]}}",
             running,
             self.port,
             self.max_phones,
@@ -1775,7 +1894,6 @@ impl Server {
                 "null".into()
             },
             json_string(&self.web_key),
-            json_string(&self.web_mdns),
             locked,
             host_slot
                 .map(|slot| slot.to_string())
@@ -1835,10 +1953,19 @@ impl Server {
         }
     }
 
+    fn network_change_notice(url: &str, ips: &[String]) -> String {
+        let ips_json = ips
+            .iter()
+            .map(|ip| json_string(ip))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "{{\"t\":\"net\",\"u\":{},\"ips\":[{ips_json}]}}",
+            json_string(url)
+        )
+    }
+
     fn announce_network_change(&self, addresses: &[[u8; 4]]) {
-        if let Some(mdns) = self.mdns.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
-            mdns.announce();
-        }
         let ips: Vec<String> = addresses
             .iter()
             .map(|bytes| std::net::Ipv4Addr::from(*bytes).to_string())
@@ -1851,7 +1978,19 @@ impl Server {
         }
         if self.web_enabled {
             for ip in &ips {
-                println!("  Web pad     : {}", self.web_url(ip, false));
+                println!("  Web pad     : {}", self.web_url(ip));
+            }
+            if let Some(first) = ips.first() {
+                let url = self.web_url(first);
+                let notice = Self::network_change_notice(&url, &ips);
+                if let Some(web) = self
+                    .web
+                    .lock()
+                    .unwrap_or_else(|err| err.into_inner())
+                    .as_ref()
+                {
+                    web.broadcast_json(&notice);
+                }
             }
         }
         println!("  {}", "-".repeat(58));
@@ -1862,19 +2001,46 @@ impl Server {
     }
 
     // ------------------------------------------------------------------ display
-    fn web_url(&self, ip: &str, auto: bool) -> String {
-        let host = if self.web_mdns.is_empty() { ip } else { &self.web_mdns };
-        let base = format!("http://{host}:{}/?k={}", self.web_port, uri_escape(&self.web_key));
-        if auto { format!("{base}&auto=1") } else { base }
+    fn web_url(&self, ip: &str) -> String {
+        format!(
+            "http://{ip}:{}/?k={}",
+            self.web_port,
+            uri_escape(&self.web_key)
+        )
+    }
+
+    fn current_lan_ips(&self) -> Vec<String> {
+        self.ip_cache
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .0
+            .iter()
+            .map(|bytes| std::net::Ipv4Addr::from(*bytes).to_string())
+            .collect()
+    }
+
+    fn current_web_url(&self) -> String {
+        let ip = self
+            .current_lan_ips()
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "127.0.0.1".to_string());
+        self.web_url(&ip)
     }
 
     fn pad_errors(&self) -> Vec<String> {
         let mut errors = Vec::new();
         let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
         for slot in &state.slots {
-            let Some(pad) = slot.pad.as_ref() else { continue };
+            let Some(pad) = slot.pad.as_ref() else {
+                continue;
+            };
             let message = if !pad.ok() {
-                if pad.error().is_empty() { "virtual gamepad unavailable".into() } else { pad.error().to_string() }
+                if pad.error().is_empty() {
+                    "virtual gamepad unavailable".into()
+                } else {
+                    pad.error().to_string()
+                }
             } else if !pad.rumble_error().is_empty() {
                 format!("rumble feedback unavailable: {}", pad.rumble_error())
             } else {
@@ -1898,47 +2064,78 @@ impl Server {
             .collect();
         let mixed = self.slot_kinds.iter().any(|kind| kind != &self.pad_kind);
         let pad_name = if mixed {
-            let first = self.slot_kinds.iter().position(|kind| kind == "ds4").unwrap_or(4) + 1;
-            format!("Xbox 360 (P1-P{}) + DualShock 4 (P{}-P{})", first - 1, first, self.max_phones)
+            let first = self
+                .slot_kinds
+                .iter()
+                .position(|kind| kind == "ds4")
+                .unwrap_or(4)
+                + 1;
+            format!(
+                "Xbox 360 (P1-P{}) + DualShock 4 (P{}-P{})",
+                first - 1,
+                first,
+                self.max_phones
+            )
         } else if self.pad_kind == "ds4" {
             "DualShock 4".into()
         } else {
             "Xbox 360".into()
         };
         log::plain("");
-        log::plain(format!("  lemoGamePad ultimate  -  virtual {pad_name} gamepad"));
+        log::plain(format!(
+            "  lemoGamePad ultimate  -  virtual {pad_name} gamepad"
+        ));
         log::plain("  by Alam showkat");
         log::plain(&format!("  {}", "-".repeat(58)));
         for error in self.pad_errors() {
             log::plain(format!("  !! {error}"));
         }
         log::plain(format!("  Control port : {} (UDP)", self.port));
-        if let Some(video) = self.video.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
+        if let Some(video) = self
+            .video
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+        {
             log::plain(format!("  Screen stream: {} (TCP)", video.port));
         } else {
             log::plain("  Screen stream: disabled");
         }
         if self.web_enabled {
-            log::plain(format!("  Browser pad  : {} (TCP, Wi-Fi only)", self.web_port));
+            log::plain(format!(
+                "  Browser pad  : {} (TCP, Wi-Fi only)",
+                self.web_port
+            ));
         } else {
             log::plain("  Browser pad  : disabled");
         }
-        if self.web_enabled && !self.web_mdns.is_empty() {
-            log::plain(format!("  Auto link    : {} (follows PC IP changes)", self.web_mdns));
-        }
-        log::plain(format!("  Controllers  : up to {} phones at once", self.max_phones));
+        log::plain(format!(
+            "  Controllers  : up to {} phones at once",
+            self.max_phones
+        ));
         if mixed {
             log::plain("  Pads 5-8     : DS4/DirectInput (XInput only allows four pads)");
         }
         let (ready, detail) = backend_status();
-        let status = if ready { detail } else { format!("MISSING - {detail}") };
-        log::plain(format!("  {}       : {status}", if cfg!(windows) { "ViGEmBus" } else { "uinput  " }));
+        let status = if ready {
+            detail
+        } else {
+            format!("MISSING - {detail}")
+        };
+        log::plain(format!(
+            "  {}       : {status}",
+            if cfg!(windows) {
+                "ViGEmBus"
+            } else {
+                "uinput  "
+            }
+        ));
         for ip in &ips {
             log::plain(format!("  PC IP        : {ip}"));
         }
         if self.web_enabled {
             for ip in &ips {
-                log::plain(format!("  Web pad     : {}", self.web_url(ip, false)));
+                log::plain(format!("  Web pad     : {}", self.web_url(ip)));
             }
         }
         log::plain("");
@@ -1952,7 +2149,12 @@ impl Server {
         if self.qr_enabled {
             self.print_qr_codes(&ips);
         }
-        if let Some(video) = self.video.lock().unwrap_or_else(|err| err.into_inner()).as_ref() {
+        if let Some(video) = self
+            .video
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+        {
             if !video.problem().is_empty() {
                 log::plain(format!("  !! {}", video.problem()));
             }
@@ -1964,24 +2166,14 @@ impl Server {
         let Some(first) = ips.first() else { return };
         let safe = safe_ip(first);
         self.print_qr_block(
-            &qr_payload(first, self.port, &self.hostname, false),
+            &qr_payload(first, self.port, &self.hostname),
             &format!("lemoGamePad-qr-{safe}.png"),
             "Pairing link",
-        );
-        self.print_qr_block(
-            &qr_payload(first, self.port, &self.hostname, true),
-            &format!("lemoGamePad-guest-qr-{safe}.png"),
-            "Guest join link",
         );
         for extra in ips.iter().skip(1) {
             println!(
                 "  Other address: {}",
-                qr_payload(extra, self.port, &self.hostname, false)
-            );
-            let name = format!("lemoGamePad-guest-qr-{}.png", safe_ip(extra));
-            let _ = qr::save_png(
-                &qr_payload(extra, self.port, &self.hostname, true),
-                &std::path::PathBuf::from(&name),
+                qr_payload(extra, self.port, &self.hostname)
             );
         }
         if self.wifi_qr {
@@ -1994,23 +2186,16 @@ impl Server {
             return;
         }
         self.print_qr_block(
-            &self.web_url(first, false),
+            &self.web_url(first),
             &format!("lemoGamePad-web-qr-{safe}.png"),
             "Browser link",
         );
-        self.print_qr_block(
-            &self.web_url(first, true),
-            &format!("lemoGamePad-web-guest-qr-{safe}.png"),
-            "Browser guest link",
-        );
         for extra in ips.iter().skip(1) {
             let name = format!("lemoGamePad-web-qr-{}.png", safe_ip(extra));
-            let payload = self.web_url(extra, false);
+            let payload = self.web_url(extra);
             if qr::save_png(&payload, &std::path::PathBuf::from(&name)).is_ok() {
                 println!("  Browser QR   : {name}");
             }
-            let guest = format!("lemoGamePad-web-guest-qr-{}.png", safe_ip(extra));
-            let _ = qr::save_png(&self.web_url(extra, true), &std::path::PathBuf::from(&guest));
         }
     }
 
@@ -2025,7 +2210,10 @@ impl Server {
             .unwrap_or_default()
             .join("lemoGamePad-wifi-qr.png");
         match crate::wifi::save_png(payload, &path) {
-            Ok(()) => println!("  Wi-Fi QR saved: {} (contains your password)", path.display()),
+            Ok(()) => println!(
+                "  Wi-Fi QR saved: {} (contains your password)",
+                path.display()
+            ),
             Err(err) => println!("  could not save Wi-Fi QR image: {err}"),
         }
         println!("  Wi-Fi join QR: scan this first, then the browser/app QR");
@@ -2037,9 +2225,7 @@ impl Server {
             Ok(text) => println!("{text}"),
             Err(err) => println!("  QR code unavailable ({err})"),
         }
-        let path = std::env::current_dir()
-            .unwrap_or_default()
-            .join(filename);
+        let path = std::env::current_dir().unwrap_or_default().join(filename);
         match qr::save_png(payload, &path) {
             Ok(()) => println!("  QR image saved: {}", path.display()),
             Err(err) => println!("  could not save QR image: {err}"),
@@ -2089,7 +2275,13 @@ impl WebHost for Server {
     }
 
     fn swap(&self, token: u32, wanted: u32) {
-        let missing = self.state.lock().unwrap_or_else(|err| err.into_inner()).peers.get(&token).is_none();
+        let missing = self
+            .state
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .peers
+            .get(&token)
+            .is_none();
         if missing {
             // A browser can send `swap` before its first input registers the
             // token. Python still answers so the pending card clears.
@@ -2124,6 +2316,14 @@ impl WebHost for Server {
         self.hostname.clone()
     }
 
+    fn current_web_url(&self) -> String {
+        self.current_web_url()
+    }
+
+    fn lan_ips(&self) -> Vec<String> {
+        self.current_lan_ips()
+    }
+
     fn max_players(&self) -> usize {
         self.max_phones
     }
@@ -2149,7 +2349,6 @@ mod tests {
         config.port = 39777;
         config.video_port = 39778;
         config.web_port = 39779;
-        config.web_mdns_name.clear();
         config.video = false;
         config.web = true;
         config.qr = false;
@@ -2167,5 +2366,17 @@ mod tests {
         // "address already in use" because the UDP socket is still alive.
         let restart = Server::new(&config).expect("second bind after stop");
         drop(restart);
+    }
+
+    #[test]
+    fn network_change_notice_uses_the_new_lan_url() {
+        let notice = Server::network_change_notice(
+            "http://192.168.1.25:9878/?k=KEY",
+            &["192.168.1.25".into(), "10.0.0.4".into()],
+        );
+        assert_eq!(
+            notice,
+            r#"{"t":"net","u":"http://192.168.1.25:9878/?k=KEY","ips":["192.168.1.25","10.0.0.4"]}"#
+        );
     }
 }

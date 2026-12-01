@@ -302,6 +302,7 @@ def test_page_and_key(server, port):
         "share-layout-code",
         "import-layout-code",
         "id=\"offline-banner\"",
+        "id=\"network-card\"",
         "id=\"ios-home-card\"",
         "id=\"ui-note\"",
         "rel=\"manifest\"",
@@ -319,8 +320,8 @@ def test_page_and_key(server, port):
     assert status == 200 and "WebSocket" in script, status
     assert "createImageBitmap" in script and "lmgb.layouts" in script
     # The browser pad must advertise the same release as the app and server.
-    assert 'const VERSION = "2.2.10";' in script
-    assert body.count(">v2.2.10</span>") == 2
+    assert 'const VERSION = "2.2.11";' in script
+    assert body.count(">v2.2.11</span>") == 2
     # The animated-button feature ships with every palette and the toggle.
     assert "const MOTIONS" in script and "function drawPressFx" in script
     assert 'id: "amoled"' in script and "pitchBlack" in script
@@ -334,8 +335,8 @@ def test_page_and_key(server, port):
     # The sheet opens on the pad's pointerup, so its backdrop must not close on
     # the compatibility click that follows the same tap.
     assert 'scrim.addEventListener("pointerdown"' in script
-    # A restarted receiver rotates the browser key; an old tab must say so
-    # instead of showing CONNECTING forever.
+    # A missing/changed key file leaves an old tab with a stale URL; it must say
+    # so instead of showing CONNECTING forever.
     for marker in (
         "function checkPairingLink",
         "response.status === 401",
@@ -343,6 +344,15 @@ def test_page_and_key(server, port):
         "linkStale = false",
     ):
         assert marker in script, f"app.js is missing stale-link marker {marker}"
+
+    # A DHCP move is pushed to open pads; the notice only offers a copy action.
+    for marker in (
+        'message.t === "net"',
+        "function showNetworkNotice",
+        "networkNoticeUrl",
+        "message.url",
+    ):
+        assert marker in script, f"app.js is missing network-notice marker {marker}"
 
     # iPhone / Safari compatibility. Home Screen mode must be declared by the
     # page, the canvas must avoid the safe area, iOS focus zoom must be avoided,
@@ -604,9 +614,9 @@ def test_want_slot(server, port):
         second.send({"t": "i", "b": 0, "lx": 0, "ly": 0, "rx": 0, "ry": 0,
                      "l2": 0, "r2": 0, "w": 2})
         wait_for(lambda: len(server.peers) == 2, message="second tab did not register")
-        guest = next(p for p in server.peers.values() if p is not peer)
-        assert guest.slot == 1, guest.slot
-        assert guest.name == "browser 2", guest.name
+        other = next(p for p in server.peers.values() if p is not peer)
+        assert other.slot == 1, other.slot
+        assert other.name == "browser 2", other.name
         print("  slot ok: first tab owns P1 host, a later tab can request P2")
     finally:
         first.close()
@@ -684,7 +694,7 @@ def test_swap(server, port):
 
 
 def test_party_lock(server, port):
-    """The browser host can freeze seats, and the guest gets a clear refusal."""
+    """The browser host can freeze seats, and the other tab gets a refusal."""
     wait_for(lambda: not server.peers, message="previous tabs did not release")
     first = WebSocket(port, f"/ws?k={KEY}")
     second = WebSocket(port, f"/ws?k={KEY}")
@@ -708,10 +718,10 @@ def test_party_lock(server, port):
         second_pong = pong(second, 2)
         assert bool(first_pong.get("host")) != bool(second_pong.get("host"))
         if first_pong.get("host"):
-            host, guest = first, second
+            host, other = first, second
         else:
-            host, guest = second, first
-        assert host is not guest
+            host, other = second, first
+        assert host is not other
         assert server.host_token == next(
             p.token for p in server.peers.values() if p.slot == 0
         )
@@ -722,23 +732,23 @@ def test_party_lock(server, port):
         host_state = None
         while host_state is None or host_state.get("on") is not True:
             host_state = recv_until(host, "ps")
-        guest_state = None
-        while guest_state is None or guest_state.get("on") is not True:
-            guest_state = recv_until(guest, "ps")
+        other_state = None
+        while other_state is None or other_state.get("on") is not True:
+            other_state = recv_until(other, "ps")
         assert host_state["host"] is True, host_state
-        assert guest_state["host"] is False, guest_state
+        assert other_state["host"] is False, other_state
         assert server.locked
 
-        # A locked guest cannot swap; UNAVAILABLE closes its pending card at once.
-        guest.send({"t": "swap", "w": 1})
-        refused = recv_until(guest, "sr")
+        # A locked tab cannot swap; UNAVAILABLE closes its pending card at once.
+        other.send({"t": "swap", "w": 1})
+        refused = recv_until(other, "sr")
         assert refused["c"] == srv.SLOT_UNAVAILABLE, refused
         assert {p.slot for p in server.peers.values()} == {0, 1}
 
         host.send({"t": "lock", "on": 0})
         unlocked = None
         while unlocked is None or unlocked.get("on") is not False:
-            unlocked = recv_until(guest, "ps")
+            unlocked = recv_until(other, "ps")
         assert not server.locked
         print("  party lock ok: browser host freezes seats and unlocks")
     finally:
@@ -883,6 +893,15 @@ def test_web_key_file():
         assert srv.load_or_create_web_key(path) == first
         assert srv.resolve_web_key("", path) == first
         assert srv.resolve_web_key("explicit-key", path) == "explicit-key"
+        previous_home = os.environ.get("HOME")
+        os.environ["HOME"] = tmp
+        try:
+            assert srv.default_web_key_file() == os.path.join(tmp, "lemoGamePad-web.key")
+        finally:
+            if previous_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = previous_home
         with open(path, "w", encoding="ascii") as handle:
             handle.write("short\n")
         repaired = srv.load_or_create_web_key(path)
@@ -896,7 +915,7 @@ def test_web_key_file():
 
 
 def test_plain_only():
-    """2.2.10 has one plain HTTP/WebSocket pad and no TLS or Android port."""
+    """2.2.11 has one plain HTTP/WebSocket pad and no TLS or Android port."""
     assert not hasattr(web_ui, "build_tls_context")
     server = srv.Server(
         free_port(),

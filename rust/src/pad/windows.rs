@@ -43,22 +43,10 @@ struct Ds4LightbarColor {
     blue: u8,
 }
 
-type X360Notification = unsafe extern "system" fn(
-    *mut c_void,
-    *mut c_void,
-    u8,
-    u8,
-    u8,
-    *mut c_void,
-);
-type Ds4Notification = unsafe extern "system" fn(
-    *mut c_void,
-    *mut c_void,
-    u8,
-    u8,
-    Ds4LightbarColor,
-    *mut c_void,
-);
+type X360Notification =
+    unsafe extern "system" fn(*mut c_void, *mut c_void, u8, u8, u8, *mut c_void);
+type Ds4Notification =
+    unsafe extern "system" fn(*mut c_void, *mut c_void, u8, u8, Ds4LightbarColor, *mut c_void);
 
 // ViGEm uses the C ABI for its API functions and `CALLBACK` (__stdcall on
 // x86) for notification callbacks. The static library is linked by build.rs.
@@ -75,11 +63,7 @@ unsafe extern "C" {
         target: *mut c_void,
         report: XusbReport,
     ) -> u32;
-    fn vigem_target_ds4_update(
-        client: *mut c_void,
-        target: *mut c_void,
-        report: Ds4Report,
-    ) -> u32;
+    fn vigem_target_ds4_update(client: *mut c_void, target: *mut c_void, report: Ds4Report) -> u32;
     fn vigem_target_x360_register_notification(
         client: *mut c_void,
         target: *mut c_void,
@@ -249,9 +233,7 @@ impl VirtualPad for WindowsVirtualPad {
                 println!("\n[!] pad update failed: {}", vigem_error_text(code));
                 if self.failures <= 3 {
                     self.destroy();
-                    if let Ok(recreated) =
-                        Self::new(&self.kind, self.rumble.clone(), self.slot)
-                    {
+                    if let Ok(recreated) = Self::new(&self.kind, self.rumble.clone(), self.slot) {
                         *self = recreated;
                         if let Err(code) = self.write(state) {
                             println!("\n[!] pad retry failed: {}", vigem_error_text(code));
@@ -410,11 +392,14 @@ fn ds4_report(state: &InputState) -> Ds4Report {
     bit(&mut buttons, ButtonIndex::CROSS, CROSS);
     bit(&mut buttons, ButtonIndex::CIRCLE, CIRCLE);
     bit(&mut buttons, ButtonIndex::TRIANGLE, TRIANGLE);
-    let dpad = if state.pressed(crate::proto::BUTTON_UP) && state.pressed(crate::proto::BUTTON_RIGHT) {
+    let dpad = if state.pressed(crate::proto::BUTTON_UP)
+        && state.pressed(crate::proto::BUTTON_RIGHT)
+    {
         2
     } else if state.pressed(crate::proto::BUTTON_UP) && state.pressed(crate::proto::BUTTON_LEFT) {
         8
-    } else if state.pressed(crate::proto::BUTTON_DOWN) && state.pressed(crate::proto::BUTTON_RIGHT) {
+    } else if state.pressed(crate::proto::BUTTON_DOWN) && state.pressed(crate::proto::BUTTON_RIGHT)
+    {
         4
     } else if state.pressed(crate::proto::BUTTON_DOWN) && state.pressed(crate::proto::BUTTON_LEFT) {
         6

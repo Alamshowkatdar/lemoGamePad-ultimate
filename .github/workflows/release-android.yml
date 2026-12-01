@@ -1,13 +1,17 @@
-name: Android release
+name: Release
 
+# Tag pushes validate the source. Publishing a GitHub Release attaches artifacts.
 on:
+  push:
+    tags:
+      - "**"
   release:
     types:
       - published
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing release tag to attach the Windows server to
+        description: Existing release tag to validate (publishing stays release-only)
         required: true
         type: string
 
@@ -15,36 +19,39 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-release-${{ github.event.release.tag_name || inputs.release_tag }}
+  group: release-${{ github.event_name == 'release' && github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name) }}
   cancel-in-progress: false
 
+env:
+  RUST_TOOLCHAIN: "1.100.0"
+  RUSTUP_TOOLCHAIN: "1.100.0"
+
 jobs:
-  preflight:
-    name: Version preflight
+  validate:
+    name: Validate tag and source
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name) }}
     steps:
       - name: Check out tagged source
         uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
 
-      - name: Check version labels against the tag
-        env:
-          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
-        run: python3 tools/check_versions.py --expected "${RELEASE_TAG#v}"
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
 
-  release:
-    needs: preflight
-    if: github.event_name == 'release'
-    name: Build and publish signed APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Check out tagged source
-        uses: actions/checkout@v7
+      - name: Set up pinned Rust
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt
 
-      - name: Set up Java
+      - name: Format check
+        run: cargo fmt --all --check --manifest-path rust/Cargo.toml
+
+      - name: Set up Java and Android SDK
         uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -52,6 +59,72 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: Install pinned Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER=""
+          for candidate in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; break; fi
+          done
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;36.0.0"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Check tag is new and version labels agree
+        run: |
+          python3 tools/check_versions.py --expected "${RELEASE_TAG#v}"
+          python3 tools/check_release_tag.py --tag "$RELEASE_TAG"
+
+      - name: Build and test through the shared entrypoint
+        run: python3 tools/build_release.py --check-only --expected "${RELEASE_TAG#v}"
+
+      - name: Android lint and debug build
+        working-directory: android
+        run: ./gradlew --no-daemon lintDebug assembleDebug
+
+  android:
+    needs: validate
+    if: github.event_name == 'release'
+    name: Build and publish signed APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java and Android SDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install pinned Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER=""
+          for candidate in "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; break; fi
+          done
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;36.0.0"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
       - name: Configure release signing
         working-directory: android
@@ -73,152 +146,140 @@ jobs:
           keyAlias=$KEY_ALIAS
           EOF
 
-      - name: Build signed release APK
-        working-directory: android
-        run: chmod +x ./gradlew && ./gradlew --no-daemon assembleRelease
+      - name: Build signed APK with the shared entrypoint
+        env:
+          EXPECTED: ${{ github.event.release.tag_name }}
+        run: python3 tools/build_release.py --target android --android release --skip-tests --expected "${EXPECTED#v}"
 
-      - name: Verify APK version matches the tag
-        working-directory: android
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
-          declared=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' app/build.gradle.kts | head -n1)
-          brand=$(sed -n 's/^[[:space:]]*const val VERSION[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' app/src/main/java/com/alamshowkat/lemogamepad/Theme.kt | head -n1)
-          if [ "$declared" != "$tag" ]; then
-            echo "::error::versionName is '$declared' but the release tag is '$tag'"
-            exit 1
-          fi
-          if [ "$brand" != "$tag" ]; then
-            echo "::error::Brand.VERSION is '$brand' but the release tag is '$tag'"
-            exit 1
-          fi
-          echo "versionName $declared and Brand.VERSION $brand match tag $tag"
-
-      - name: Verify Rust binaries match the tag
-        working-directory: rust
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
-          gui=$(sed -n 's/^const APP_VERSION: &str = "\(.*\)";/\1/p' src/gui/main.rs | head -n1)
-          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          if [ "$gui" != "$tag" ]; then
-            echo "::error::GUI version '$gui' does not match release tag '$tag'"
-            exit 1
-          fi
-          # Cargo requires three-part semver: a short 2.2 label is 2.2.0 in the manifest.
-          if [ "$cargo_version" != "$tag" ] && [ "$cargo_version" != "$tag.0" ]; then
-            echo "::error::Cargo version '$cargo_version' does not match release tag '$tag'"
-            exit 1
-          fi
-          echo "GUI version $gui and Cargo version $cargo_version match tag $tag"
-
-      - name: Attach APK to published release
+      - name: Attach Android artifacts to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          asset="lemoGamePad-${version}.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "$asset"
-          gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
-          # Older releases used this generic name; remove it so the release
-          # keeps exactly one APK.
-          gh release delete-asset "$GITHUB_REF_NAME" app-release.apk --yes || true
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          dir="dist/$version/android"
+          apk=$(find "$dir" -maxdepth 1 -type f -name 'lemoGamePad-*.apk' | head -n 1)
+          test -n "$apk"
+          cp "$dir/manifest.json" android-manifest.json
+          cp "$dir/SHA256SUMS.txt" android-SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" "$apk" android-manifest.json android-SHA256SUMS.txt --clobber
+          gh release delete-asset "$RELEASE_TAG" app-release.apk --yes || true
 
-  windows-server:
-    needs: preflight
-    name: Build and publish Windows server
+  linux:
+    needs: validate
+    if: github.event_name == 'release'
+    name: Build and publish Linux package
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up pinned Rust
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+
+      - name: Build, smoke-test and package with the shared entrypoint
+        env:
+          EXPECTED: ${{ github.event.release.tag_name }}
+        run: python3 tools/build_release.py --target linux --android skip --skip-tests --expected "${EXPECTED#v}"
+
+      - name: Attach Linux artifacts to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          dir="dist/$version/linux"
+          package=$(find "dist/$version" -maxdepth 1 -type f -name "lemoGamePad-$version-linux-*.tar.gz" | head -n 1)
+          test -n "$package"
+          cp "$dir/manifest.json" linux-manifest.json
+          cp "$dir/SHA256SUMS.txt" linux-SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" \
+            "$dir/lemoGamePad-server" "$dir/lemoGamePad-app" "$dir/install-linux.sh" \
+            "$package" linux-manifest.json linux-SHA256SUMS.txt --clobber
+
+  windows:
+    needs: validate
+    if: github.event_name == 'release'
+    name: Build and publish Windows package
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
       - name: Check out tagged source
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
+          ref: ${{ github.ref }}
 
-      - name: Build native Rust receiver and desktop panel
-        working-directory: rust
-        run: |
-          cargo build --release
-          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
-          New-Item -ItemType Directory -Force -Path ../pc/dist | Out-Null
-          Copy-Item target/release/lemoGamePad-server.exe ../pc/dist/lemoGamePad-server.exe -Force
-          Copy-Item target/release/lemoGamePad-app.exe ../pc/dist/lemoGamePad-app.exe -Force
-
-      - name: Attach Windows receiver and app to release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
-        run: gh release upload "$env:RELEASE_TAG" pc/dist/lemoGamePad-server.exe pc/dist/lemoGamePad-app.exe pc/allow_firewall.ps1 --clobber
-
-  linux-server:
-    needs: preflight
-    name: Build and publish Linux server
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Check out tagged source
-        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
+          python-version: "3.12"
 
-      - name: Build native Rust receiver and desktop panel
-        working-directory: rust
-        run: |
-          cargo build --release
-          mkdir -p ../pc/dist
-          cp target/release/lemoGamePad-server ../pc/dist/lemoGamePad-server
-          cp target/release/lemoGamePad-app ../pc/dist/lemoGamePad-app
+      - name: Set up pinned Rust
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
 
-      - name: Attach Linux receiver and app to release
+      - name: Build, smoke-test and package with the shared entrypoint
+        env:
+          EXPECTED: ${{ github.event.release.tag_name }}
+        run: python tools/build_release.py --target windows --android skip --skip-tests --expected "${EXPECTED#v}"
+
+      - name: Attach Windows artifacts to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" pc/dist/lemoGamePad-server pc/dist/lemoGamePad-app pc/linux/install-linux.sh --clobber
+        run: |
+          $version = $env:RELEASE_TAG.TrimStart('v')
+          $dir = "dist/$version/windows"
+          $package = Get-ChildItem "dist/$version" -Filter "lemoGamePad-$version-windows-*.zip" | Select-Object -First 1
+          if (-not $package) { throw "windows package not found" }
+          Copy-Item "$dir/manifest.json" windows-manifest.json -Force
+          Copy-Item "$dir/SHA256SUMS.txt" windows-SHA256SUMS.txt -Force
+          gh release upload $env:RELEASE_TAG `
+            "$dir/lemoGamePad-server.exe" "$dir/lemoGamePad-app.exe" "$dir/allow_firewall.ps1" `
+            $package.FullName windows-manifest.json windows-SHA256SUMS.txt --clobber
 
   checksums:
-    name: Publish SHA256SUMS.txt
-    needs: [preflight, release, windows-server, linux-server]
-    if: ${{ always() && needs.preflight.result == 'success' }}
+    needs: [android, linux, windows]
+    name: Publish aggregate SHA256SUMS.txt
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
-      - name: Check out license files
-        uses: actions/checkout@v7
-        with:
-          sparse-checkout: |
-            LICENSE
-            THIRD_PARTY_LICENSES.md
-          sparse-checkout-cone-mode: false
-
-      - name: Download release assets, checksum, upload
+      - name: Download release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           mkdir -p assets
-          # Publish the license texts next to the binaries they cover.
-          gh release upload "$RELEASE_TAG" LICENSE THIRD_PARTY_LICENSES.md --repo "$GH_REPO" --clobber
-          gh release download "$RELEASE_TAG" --repo "$GH_REPO" --dir assets --clobber \
-            --pattern 'lemoGamePad-*' --pattern 'install-linux.sh' --pattern 'allow_firewall.ps1' \
-            --pattern 'LICENSE' --pattern 'THIRD_PARTY_LICENSES.md'
+          gh release download "$RELEASE_TAG" --dir assets --clobber
+
+      - name: Checksum every published asset
+        run: |
+          set -euo pipefail
           cd assets
-
           files=()
-          for f in lemoGamePad-server lemoGamePad-server.exe lemoGamePad-app lemoGamePad-app.exe install-linux.sh allow_firewall.ps1 LICENSE THIRD_PARTY_LICENSES.md; do
-            if [ ! -f "$f" ]; then
-              echo "::error::missing release asset: $f"
-              exit 1
-            fi
-            files+=("$f")
-          done
-          for f in lemoGamePad-*.apk; do
-            if [ -e "$f" ]; then
-              files+=("$f")
-            fi
-          done
-
+          while IFS= read -r name; do
+            case "$name" in
+              SHA256SUMS.txt|*-SHA256SUMS.txt) continue ;;
+            esac
+            files+=("$name")
+          done < <(find . -maxdepth 1 -type f -printf '%f\n' | sort)
+          test "${#files[@]}" -gt 0
           sha256sum "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release upload "$RELEASE_TAG" SHA256SUMS.txt --repo "$GH_REPO" --clobber
+
+      - name: Upload aggregate checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" assets/SHA256SUMS.txt --clobber

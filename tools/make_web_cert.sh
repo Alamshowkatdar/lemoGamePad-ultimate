@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Create a local CA plus a browser-pad HTTPS certificate that covers both the
-# stable mDNS name and the current LAN IP. Existing CA files are reused so the
-# phone only has to trust the CA once.
+# Create a local CA plus a legacy browser-pad HTTPS certificate that covers the
+# supplied host name and LAN IP. Existing CA files are reused so the phone only
+# has to trust the CA once. This helper is not used by the plain 2.2.11 pad.
 set -euo pipefail
 
 host=${1:-$(hostname)}
@@ -14,7 +14,6 @@ if [[ -z "$host" || -z "$ip" || ! "$ios_port" =~ ^[0-9]+$ || ! "$android_port" =
   echo "usage: $0 [HOSTNAME] [LAN_IP] [OUTPUT_DIR] [IOS_PORT] [ANDROID_PORT]" >&2
   exit 2
 fi
-host=${host%.local}.local
 mkdir -p "$out"
 
 if [[ ! -f "$out/ca.crt" || ! -f "$out/ca.key" ]]; then

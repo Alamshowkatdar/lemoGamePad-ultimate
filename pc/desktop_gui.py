@@ -30,7 +30,7 @@ from typing import Any, Optional
 
 
 MAX_PHONES = 8
-APP_VERSION = "2.2.10"
+APP_VERSION = "2.2.11"
 REPO_OWNER = "Alamshowkatdar"
 REPO_NAME = "lemoGamePad-ultimate"
 RELEASES_API = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest"
@@ -263,16 +263,15 @@ def local_ips() -> list[str]:
     return addresses
 
 
-def qr_payload(host: str, port: int, name: str, auto: bool = False) -> str:
+def qr_payload(host: str, port: int, name: str) -> str:
     """Pairing URI used by both the console receiver and the GUI."""
     query = urllib.parse.urlencode({"h": host, "p": port, "n": name})
-    return f"vpad://connect?{query}" + ("&a=1" if auto else "")
+    return f"vpad://connect?{query}"
 
 
-def web_url(ip: str, port: int, key: str, auto: bool = False) -> str:
+def web_url(ip: str, port: int, key: str) -> str:
     """Browser pad link; query order is part of the existing protocol."""
-    url = f"http://{ip}:{port}/?k={urllib.parse.quote(key, safe='-_')}"
-    return f"{url}&auto=1" if auto else url
+    return f"http://{ip}:{port}/?k={urllib.parse.quote(key, safe='-_')}"
 
 
 def server_binary() -> Path:
@@ -403,17 +402,9 @@ def pairing_options(
         return []
     port = int(status.get("port", config.port))
     name = str(status.get("hostname") or hostname())
-    options = [
-        ("App", qr_payload(ip, port, name)),
-        ("App guest", qr_payload(ip, port, name, auto=True)),
-    ]
+    options = [("App", qr_payload(ip, port, name))]
     if not config.no_web and status.get("web_port") and status.get("web_key"):
-        # A live receiver's .local name follows DHCP changes. Fall back to the
-        # selected IP when mDNS is unavailable or the server is stopped.
-        web_host = str(status.get("web_mdns") or ip) if status.get("running") else ip
-        web = web_url(web_host, int(status["web_port"]), str(status["web_key"]))
-        options.append(("Browser", web))
-        options.append(("Browser guest", f"{web}&auto=1"))
+        options.append(("Browser", web_url(ip, int(status["web_port"]), str(status["web_key"]))))
         options.append(("Wi-Fi setup", wifi.payload() if wifi else ""))
     return options
 
@@ -1475,9 +1466,7 @@ class GuiApp:
         for index, (text, value) in enumerate(
             [
                 ("Browser", "Browser"),
-                ("Browser guest", "Browser guest"),
                 ("App", "App"),
-                ("App guest", "App guest"),
                 ("Wi-Fi setup", "Wi-Fi setup"),
             ]
         ):
@@ -1512,7 +1501,7 @@ class GuiApp:
         note.pack(fill="x", pady=(12, 0))
         ttk.Label(
             note,
-            text="Works on the same Wi-Fi / LAN. Guest codes join the next free pad. Wi-Fi setup contains the plaintext password: scan it first, then a pad QR, and keep the saved PNG private.",
+            text="Works on the same Wi-Fi / LAN. Pick AUTO or P1–P8 in the app to choose a seat. Wi-Fi setup contains the plaintext password: scan it first, then a pad QR, and keep the saved PNG private.",
             style="Muted.TLabel",
             wraplength=330,
             justify="left",
@@ -1574,7 +1563,12 @@ class GuiApp:
         browser = self._settings_card(page, "BROWSER PAD", 1, 0)
         self._field(browser, 0, "TCP port", ttk.Entry(browser, textvariable=self.web_port_var, width=12))
         self._field(browser, 1, "Fixed key", ttk.Entry(browser, textvariable=self.web_key_var, width=22))
-        self._field(browser, 2, "Key file", ttk.Entry(browser, textvariable=self.web_key_file_var, width=22))
+        self._field(
+            browser,
+            2,
+            "Key file (blank = home default)",
+            ttk.Entry(browser, textvariable=self.web_key_file_var, width=22),
+        )
 
         video = self._settings_card(page, "SCREEN PREVIEW", 1, 1)
         self._field(video, 0, "TCP port", ttk.Entry(video, textvariable=self.video_port_var, width=12))
@@ -1748,10 +1742,9 @@ class GuiApp:
             )
             return
         ip = self.ip_var.get() or (local_ips() or ["127.0.0.1"])[0]
-        host = str(self.server.get("web_mdns") or ip)
         webbrowser.open(
             web_url(
-                host,
+                ip,
                 int(self.server.get("web_port", 9878)),
                 str(self.server["web_key"]),
             )

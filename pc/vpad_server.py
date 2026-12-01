@@ -1158,12 +1158,8 @@ class VideoServer:
         finally:
             capture.close()
 
-def qr_payload(ip: str, port: int, name: str, auto: bool = False) -> str:
-    values = {"h": ip, "p": port, "n": name}
-    if auto:
-        # Guest code: the app goes to AUTO and the PC picks the next free pad.
-        values["a"] = 1
-    query = urllib.parse.urlencode(values)
+def qr_payload(ip: str, port: int, name: str) -> str:
+    query = urllib.parse.urlencode({"h": ip, "p": port, "n": name})
     return f"vpad://connect?{query}"
 
 
@@ -1456,7 +1452,7 @@ class Server:
         # not be asked again. Retries already in flight must not reopen a
         # popup that was just declined.
         self._swap_cooldown: dict[tuple[int, int], float] = {}
-        # Party lock is a host-only brake on seat changes. New guests may still
+        # Party lock is a host-only brake on seat changes. New players may still
         # claim a free pad; only moves/swaps by non-hosts are refused.
         self.locked = False
         self.host_token: Optional[int] = None
@@ -1622,7 +1618,7 @@ class Server:
                 if now >= peer.stale_until:
                     peer.stale_slot = 0
                 # The host can still rearrange seats while the party is locked;
-                # everyone else keeps the pad they already have. New guests are
+                # everyone else keeps the pad they already have. New players are
                 # handled below and may still claim a free pad.
                 if not (self.locked and token != self.host_token):
                     if 1 <= want_slot <= self.max_phones:
@@ -1645,7 +1641,7 @@ class Server:
                     return None, False, "full"
 
                 # P1 is the host seat. The first phone owns it even when its
-                # settings still ask for another pad; later guests keep theirs.
+                # settings still ask for another pad; later players keep theirs.
                 if self.slots[0].peer is None:
                     slot = self.slots[0]
                 else:
@@ -2818,10 +2814,9 @@ class Server:
                 errors.append(message)
         return errors
 
-    def web_url(self, ip: str, auto: bool = False) -> str:
+    def web_url(self, ip: str) -> str:
         key = urllib.parse.quote(self.web_key, safe="")
-        url = f"http://{ip}:{self.web_port}/?k={key}"
-        return f"{url}&auto=1" if auto else url
+        return f"http://{ip}:{self.web_port}/?k={key}"
 
     def _print_banner(self) -> None:
         for line in self._banner_lines():
@@ -2837,25 +2832,14 @@ class Server:
         print()
 
     def _print_qr_codes(self, ips) -> None:
-        """Draw app/browser pairing codes and the guest auto-join variants."""
+        """Draw the app, browser and optional Wi-Fi pairing codes."""
         if not ips:
             return
         first = ips[0]
         safe = first.replace(":", "-").replace(".", "_")
         print_qr(first, self.port, self.hostname, os.getcwd())
-        print_qr_block(
-            qr_payload(first, self.port, self.hostname, auto=True),
-            os.getcwd(),
-            f"lemoGamePad-guest-qr-{safe}.png",
-            "Guest join link",
-        )
         for extra in ips[1:]:
-            extra_safe = extra.replace(":", "-").replace(".", "_")
             print(f"  Other address: {qr_payload(extra, self.port, self.hostname)}")
-            save_qr_png(
-                qr_payload(extra, self.port, self.hostname, auto=True),
-                os.path.join(os.getcwd(), f"lemoGamePad-guest-qr-{extra_safe}.png"),
-            )
         if self.wifi_qr:
             network = None
             reason = ""
@@ -2879,30 +2863,18 @@ class Server:
         if self.web is None:
             return
         # The browser pad gets its own scannable code: point any phone camera
-        # at it and the page opens directly. The guest variant lands in AUTO.
+        # at it and the page opens directly.
         print_qr_block(
             self.web_url(first),
             os.getcwd(),
             f"lemoGamePad-web-qr-{safe}.png",
             "Browser link",
         )
-        print_qr_block(
-            self.web_url(first, auto=True),
-            os.getcwd(),
-            f"lemoGamePad-web-guest-qr-{safe}.png",
-            "Browser guest link",
-        )
         for extra in ips[1:]:
             extra_safe = extra.replace(":", "-").replace(".", "_")
             name = f"lemoGamePad-web-qr-{extra_safe}.png"
             if save_qr_png(self.web_url(extra), os.path.join(os.getcwd(), name)):
                 print(f"  Browser QR   : {name}")
-            save_qr_png(
-                self.web_url(extra, auto=True),
-                os.path.join(
-                    os.getcwd(), f"lemoGamePad-web-guest-qr-{extra_safe}.png"
-                ),
-            )
 
     def _announce_network_change(self) -> None:
         """
@@ -3634,6 +3606,12 @@ def load_or_create_web_key(path: str) -> str:
     return key
 
 
+def default_web_key_file() -> str:
+    """Per-user default key file, stable across shortcuts and working folders."""
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or ""
+    return os.path.join(home, "lemoGamePad-web.key")
+
+
 def resolve_web_key(explicit: str, path: str) -> str:
     """Explicit ``--web-key`` wins; otherwise reuse/create the saved key."""
     return explicit or load_or_create_web_key(path)
@@ -3678,15 +3656,16 @@ def main(argv=None) -> int:
     ap.add_argument(
         "--web-key",
         default="",
-        help="fixed browser pairing key (default: random for each run)",
+        help="fixed browser pairing key (default: saved in ~/lemoGamePad-web.key)",
     )
     ap.add_argument(
         "--web-key-file",
         default="",
         metavar="PATH",
         help=(
-            "store/reuse the browser key in PATH, so Home Screen and bookmarked "
-            "URLs keep working after a restart (ignored when --web-key is set)"
+            "store/reuse the browser key in PATH (default: ~/lemoGamePad-web.key), "
+            "so Home Screen and bookmarked URLs keep working after a restart "
+            "(ignored when --web-key is set)"
         ),
     )
     ap.add_argument("--video-fps", type=int, default=60, help="screen stream frame rate, capped at 60 (default 60)")
@@ -3746,9 +3725,12 @@ def main(argv=None) -> int:
             print(ip)
         return 0
 
-    # An explicit key always wins; the file is only a fallback for installs
-    # that want a stable Home Screen URL on an iPhone.
-    web_key = resolve_web_key(args.web_key, args.web_key_file)
+    # An explicit key always wins; the saved key is the default so Home Screen
+    # and bookmarked URLs survive restarts without extra flags.
+    key_file = args.web_key_file
+    if not args.no_web and not args.web_key and not key_file:
+        key_file = default_web_key_file()
+    web_key = resolve_web_key(args.web_key, key_file) if not args.no_web else ""
 
     if not sys.stdout.isatty():
         try:

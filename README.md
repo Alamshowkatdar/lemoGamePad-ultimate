@@ -13,7 +13,7 @@ by **Alam showkat**
 
 [**Website & downloads →**](https://alamshowkatdar.github.io/lemoGamePad-ultimate/) · [Download the latest release →](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) · [Report an issue](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/issues)
 
-**App source version:** 2.2.10. Download the signed APK and the Windows/Linux server from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.10** APK and receiver together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
+**App source version:** 2.2.11. Download the signed APK and the Windows/Linux server from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.11** APK and receiver together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
 
 ---
 
@@ -85,6 +85,22 @@ changed. From a source checkout, run `pc/gui.sh` after
 starting the server. `pc/desktop_gui.py` is the earlier Python/Tk reference and
 is not part of the shipped binaries.
 
+### New in 2.2.11
+
+- **Secondary join QR codes are gone.** Each LAN address now has one app QR and
+  one browser QR; additional players pick AUTO or P1–P8. Party lock, the Wi‑Fi
+  setup QR and the 29-byte input packet are unchanged.
+- **Plain build stays plain.** Stable `~/lemoGamePad-web.key`, the DHCP-change
+  **COPY NEW LINK** notice, one HTTP/WebSocket pad on `9878`, and no mDNS,
+  TLS, `.local` or second port.
+- **Build and release hardening.** One shared build entrypoint, predictable
+  `dist/<version>/` output, pinned Rust and Android SDK 34 / Build Tools
+  36.0.0, tag validation separated from publishing, and `--version` plus
+  **Settings → About** build identity.
+- **Regression guards.** Local and CI checks reject secondary join QR codes
+  and forced slot joining, smoke tests the embedded pad for the `net` card,
+  and a Rust unit test pins the IP-change notice JSON.
+
 ### New in 2.2.10
 
 - **Android update notes come from GitHub.** The updater and the post-update
@@ -93,6 +109,9 @@ is not part of the shipped binaries.
   If GitHub is unreachable, both cards stay quiet and the app keeps working.
 - **Nothing installs automatically.** The update card still only offers
   **Download** / **Later** and opens the release page for the signed APK.
+- **Browser links are LAN-IP only again.** The mDNS `.local` responder and its
+  `--web-mdns-name` / `--no-mdns` flags are removed; console, GUI and QR pad URLs
+  all use the selected LAN IP.
 
 ### New in 2.2.9
 
@@ -103,9 +122,6 @@ is not part of the shipped binaries.
   Android Control Centre: compact six-tab header, per-card help, Battery saver,
   Connection Doctor and the same ten themes with preview before applying.
   Browser-only layout sharing and screen preview stay.
-- **mDNS `.local` links kept.** The Rust receiver still prints and QRs a stable
-  `<PC name>.local` pad URL via mDNS; change it in Settings or with
-  `--web-mdns-name`, or use `--no-mdns` for the old IP-only link.
 - **Wi-Fi setup QR kept.** The Pairing tab and console can show a QR for the
   PC's current Wi-Fi, so the phone joins the right network before the pad QR.
   The two-scan flow is intentional, and the code contains the Wi-Fi password;
@@ -214,12 +230,10 @@ is not part of the shipped binaries.
   follows both game motors, stops the moment the game stops, and survives a lost
   packet. The browser pad behaves the same way. A separate **Vibration from
   games** switch silences game force feedback without losing button clicks.
-- **Party lock and guest QR join.** P1 is the host seat and can freeze seat
-  changes from the LINK / CONNECTION card. P1 can swap with any other player and
-  the host role follows it. Other players keep playing, late guests can still
-  take a free pad, and the lock releases if the host leaves. A second guest QR
-  (and `&auto=1` browser link) joins the next free pad without touching a saved
-  slot preference.
+- **Party lock.** P1 is the host seat and can freeze seat changes from the
+  LINK / CONNECTION card. P1 can swap with any other player and the host role
+  follows it. Other players keep playing, a player in AUTO can still take a free
+  pad, and the lock releases if the host leaves.
 - **Layout QR sharing.** **SHARE QR** / **SCAN QR** in Android's LAYOUTS card
   exchange a named pad arrangement with another phone. The browser offers
   **SHARE CODE** / **IMPORT CODE** using the same text payload, and can also open
@@ -481,9 +495,10 @@ http://192.168.1.20:9878/?k=<pairing-key>
 
 - Works on phones, tablets and laptops — anything with a modern browser,
   including Safari on iPhone (iOS 13+ recommended). On iPhone, add the page to
-  the Home Screen to launch it full-screen without Safari's bars, and use
-  `--web-key-file` so the shortcut survives server restarts. An in-app card
-  explains the gesture. Because this plain build serves HTTP, the Service
+  the Home Screen to launch it full-screen without Safari's bars. The pairing
+  key is now saved in `~/lemoGamePad-web.key` by default, so the shortcut
+  survives server restarts; `--web-key-file` or `--web-key` still override it.
+  An in-app card explains the gesture. Because this plain build serves HTTP, the Service
   Worker/offline Home Screen launch is not available; iPhone can still use the
   Home Screen link while the PC is on. See [Browser pad](docs/WEB.md#iphone-and-safari).
 - Touch sticks, D-pad, face buttons, shoulders and triggers; multi-touch.
@@ -496,8 +511,6 @@ http://192.168.1.20:9878/?k=<pairing-key>
   CONNECT / RECONNECT / DISCONNECT. The player on P1 gets **LOCK PARTY**; if P1
   swaps, the new P1 player becomes host. Every other tab sees its seat frozen
   without its input being paused.
-- A **guest QR** printed by the server (with `&auto=1`) opens the page in AUTO,
-  so the PC assigns the next free pad without saving over that tab's usual slot.
 - Drag/pinch layout editing with named saved arrangements, stored only in that
   browser's `localStorage`.
 - A draggable PC screen preview with LOW/BALANCED/HIGH quality and small/large
@@ -510,10 +523,13 @@ http://192.168.1.20:9878/?k=<pairing-key>
   with a quiet sound-cue fallback on iPhone Safari.
 - The page is generated by the PC and makes **no internet requests** — no CDN,
   fonts, analytics or accounts.
-- Each run gets a random pairing key; the page and WebSockets reject requests
-  without it. Use `--web-key` to pin one, `--web-key-file` to reuse one across
-  restarts, `--web-port` to move the port, `--wifi-qr` to print a Wi-Fi setup
-  QR, or `--no-web` to turn the feature off.
+- The page and WebSockets reject requests without the pairing key. A stable
+  key is created in `~/lemoGamePad-web.key` on first run and reused after
+  restarts; use `--web-key` to pin another one, `--web-key-file` to choose a
+  different file, `--web-port` to move the port, `--wifi-qr` to print a Wi-Fi
+  setup QR, or `--no-web` to turn the feature off. If DHCP changes the PC IP,
+  the pad shows a copyable new-link notice when a connection is still open;
+  otherwise copy the URL printed in the panel or console.
 
 See [Browser pad](docs/WEB.md) for controls and troubleshooting.
 
@@ -546,4 +562,4 @@ licenses are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.10
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.11

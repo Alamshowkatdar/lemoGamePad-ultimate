@@ -1,4 +1,4 @@
-# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8 / 2.2.9 / 2.2.10
+# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8 / 2.2.9 / 2.2.10 / 2.2.11
 
 A pass over the whole app (Kotlin sources, manifest, Gradle files, CI) focused on
 bugs, UI smoothness, and making the phone-to-phone Bluetooth gamepad honest.
@@ -35,6 +35,26 @@ lost between releases.
 
 ---
 
+## Build, CI and plain-build guards (2.2.11)
+
+The release path had several independent scripts, so local and CI builds could
+drift. `tools/build_release.py` is now the one entrypoint for the version
+guard, core tests, Cargo and Android builds, binary smoke tests, packaging and
+checksums. Release runners use the same script and emit a manifest with the
+version, commit, target and toolchain; tag pushes validate without publishing,
+and published releases attach a tidy Linux tar, Windows zip and signed APK.
+CI pins Rust 1.100.0 and Android SDK platform 34 / Build Tools 36.0.0 (the AGP
+9.5.1 minimum). A tag that reuses a semver label on another commit, or moves
+backwards, fails before a build starts. Both binaries report the same semver and
+git SHA as the panel's About line.
+
+Guest QR join was removed because a second code silently overrode a saved slot.
+The scanner, browser pad, console, panel and docs now expose one app QR and one
+browser QR per LAN address; `a=1` / `auto=1` are ignored, while party lock, the
+Wi-Fi setup QR and the 29-byte input packet stay intact. `tools/check_no_guest_qr.py`
+runs in CI, the smoke test checks the embedded pad still handles the `net` card,
+and a Rust unit test pins that notice's JSON so the plain build cannot drift.
+
 ## Automatic Android update notes (2.2.10)
 
 The APK used to carry a fixed "What's New" paragraph in `MainActivity.kt`, so the
@@ -65,10 +85,14 @@ browser port, no certificate tooling and no Service Worker/offline shell.
 The 2.2.8 browser UI work is not discarded. The Control Centre parity remains:
 compact header, one six-tab row, per-card help, Battery saver, Connection Doctor
 and the ten-theme catalogue with preview before applying. Browser-only layout
-sharing and screen preview also remain. mDNS `.local` links and the Wi-Fi setup
-QR are kept because they improve plain-LAN pairing without adding TLS or a
-second listener. The Wi-Fi QR still uses the two-scan flow and still contains
-the plaintext password, so docs and UI must warn about saved copies.
+sharing and screen preview also remain. The mDNS `.local` layer was later
+removed again: browser pad links use the selected LAN IP. The key is now saved
+in `~/lemoGamePad-web.key` by default so Home Screen URLs survive restarts, and
+open pads get a copyable new-link hint if the server sees a DHCP move; no flag
+is needed for either. The Wi-Fi setup QR is kept because it
+improves plain-LAN pairing without adding TLS or a second listener. It still
+uses the two-scan flow and still contains the plaintext password, so docs and
+UI must warn about saved copies.
 
 The 2.2.8 sections below are preserved as release history. They describe what
 shipped in 2.2.8, even though the TLS/dual-port/offline implementation was later

@@ -101,13 +101,11 @@ Other ways:
   **Connect**.
 
 The server saves a PNG copy of the QR code (`lemoGamePad-qr-<ip>.png`) in the
-folder you launched it from, in case you want to show it on another screen. It
-also prints a **guest** QR (`lemoGamePad-guest-qr-<ip>.png`) with an `a=1` flag:
-scanning that one switches the phone to AUTO and the PC assigns the next free
-pad, so extra players can join without picking a slot.
+folder you launched it from, in case you want to show it on another screen.
+Pick AUTO or P1–P8 in the app to choose a seat.
 
-The QR payload is `vpad://connect?h=<ip>&p=<port>&n=<hostname>` (guest codes add
-`&a=1`); plain `1.2.3.4:9876` text is accepted too.
+The QR payload is `vpad://connect?h=<ip>&p=<port>&n=<hostname>`; plain
+`1.2.3.4:9876` text is accepted too.
 
 ---
 
@@ -126,8 +124,8 @@ Install the APK on the other phones and pair them the same way.
   swaps with someone else, that player becomes host and gets **LOCK PARTY** /
   **UNLOCK PARTY** in the LINK card. If P1 leaves, the next player moves up and
   inherits the role. While the party is locked, other phones cannot move or
-  swap seats; their buttons, sticks and triggers keep working, and a new guest
-  can still claim a free pad. Non-hosts see their slot chips dimmed and a short
+  swap seats; their buttons, sticks and triggers keep working, and a player in
+  AUTO can still claim a free pad. Non-hosts see their slot chips dimmed and a short
   "Party locked" line.
 - **Swaps ask first** — the other player's card sits at the top of the pad with
   no backdrop, and play continues on both phones while they decide. **Accept**

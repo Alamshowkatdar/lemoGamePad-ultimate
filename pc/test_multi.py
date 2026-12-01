@@ -670,13 +670,13 @@ def test_requested_slot():
                 reported = data[HEADER.size + 6]
         assert reported == 1, f"PONG should report pad 1, got {reported}"
 
-        # Later guests still get the pad they ask for when it is free.
+        # Later players still get the pad they ask for when it is free.
         second.input(want_slot=3)
         wait_for(lambda: second.token in server.peers, timeout=10.0,
                  message="second phone did not register")
         assert server.peers[second.token].slot == 2, "P3 was not honoured"
 
-        # Changing the request moves an already-connected guest to a free pad.
+        # Changing the request moves an already-connected player to a free pad.
         second.input(want_slot=2)
         wait_for(lambda: server.peers[second.token].slot == 1, timeout=3.0,
                  message="connected phone did not move to P2")
@@ -933,7 +933,7 @@ def test_free_slot_request():
         stop_phones(server, thread, first, second)
 
 
-def test_party_lock_blocks_guests():
+def test_party_lock_blocks_seat_changes():
     """The host's lock freezes other players' seats but never their input."""
     server, port, thread, first, second = two_phone_server()
     try:
@@ -941,12 +941,12 @@ def test_party_lock_blocks_guests():
         wait_for(lambda: server.locked, message="host lock was not applied")
         assert server.host_token == first.token
 
-        # A locked guest cannot move, even to a free pad.
+        # A locked player cannot move, even to a free pad.
         second.input(want_slot=3)
         time.sleep(0.3)
-        assert server.peers[second.token].slot == 1, "locked guest moved seats"
+        assert server.peers[second.token].slot == 1, "locked player moved seats"
 
-        # A locked guest cannot swap either; the PC answers UNAVAILABLE so the
+        # A locked player cannot swap either; the PC answers UNAVAILABLE so the
         # pending card closes immediately instead of waiting for a timeout.
         second.drain(0.15)
         second.request_slot(1)
@@ -967,15 +967,15 @@ def test_party_lock_blocks_guests():
         )
         wait_for(
             lambda: pad_buttons(server, server.peers[second.token]) == 1 << CIRCLE,
-            message="guest input stopped while locked",
+            message="player input stopped while locked",
         )
-        print("  party lock blocks guest seat changes but keeps input flowing")
+        print("  party lock blocks seat changes but keeps input flowing")
     finally:
         stop_phones(server, thread, first, second)
 
 
 def test_party_lock_host_and_join():
-    """Moving off P1 hands the host role on; locked guests can still join."""
+    """Moving off P1 hands the host role on; a third player can still join."""
     server, port, thread, first, second = two_phone_server()
     third = Phone(port)
     try:
@@ -992,18 +992,17 @@ def test_party_lock_host_and_join():
         assert server.peers[second.token].slot == 0, "P1 was left empty"
         assert server.host_token == second.token, "host did not follow P1"
 
-        # This is the server half of guest QR join: the code puts the phone in
-        # AUTO (want_slot=0) and the PC fills the lowest free pad.
+        # A player in AUTO (want_slot=0) asks the PC for the lowest free pad.
         third.token = third.discover(0)[0]
         with Keepalive([first, second, third]):
             third.input(want_slot=0)
             wait_for(lambda: third.token in server.peers, timeout=10.0,
-                     message="guest did not register while locked")
+                     message="third player did not register while locked")
             assert server.peers[third.token].slot == 1, (
-                "guest did not take the remaining free pad"
+                "third player did not take the remaining free pad"
             )
             wait_for(lambda: server.slots[1].pad is not None, timeout=20.0,
-                     message="guest's pad was never created")
+                     message="third player's pad was never created")
 
             # PONG carries lock + role after the slot byte for the phone UI.
             third.ping()
@@ -1013,12 +1012,9 @@ def test_party_lock_host_and_join():
                 if magic == MAGIC and mtype == srv.MSG_PONG:
                     if len(data) >= HEADER.size + 9:
                         party = (data[HEADER.size + 7], data[HEADER.size + 8])
-            assert party == (1, 0), f"guest PONG party state {party}"
+            assert party == (1, 0), f"third player PONG party state {party}"
 
-        assert "a=1" in srv.qr_payload("127.0.0.1", port, "PC", auto=True)
-        assert "a=1" not in srv.qr_payload("127.0.0.1", port, "PC")
-        assert "&auto=1" in server.web_url("127.0.0.1", auto=True)
-        print("  host follows P1; guest join still takes a free pad")
+        print("  host follows P1; AUTO join still takes a free pad")
     finally:
         third.close()
         stop_phones(server, thread, first, second)
@@ -1115,7 +1111,7 @@ def main() -> int:
         test_swap_cancel()
         test_swap_timeout()
         test_free_slot_request()
-        test_party_lock_blocks_guests()
+        test_party_lock_blocks_seat_changes()
         test_party_lock_host_and_join()
         test_host_leave_unlocks()
         test_discovery(server, port)

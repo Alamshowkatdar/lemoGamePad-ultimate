@@ -37,9 +37,7 @@ and use that link while the PC is on.
 3. Open that URL on the device. Typing the URL works, and the server also draws
    a **scannable browser QR** right in the console: point any phone camera at it
    and the page opens. A `lemoGamePad-web-qr-<ip>.png` copy is saved next to the
-   server for printing or sharing. The server also prints a **guest** QR with
-   `&auto=1` (`lemoGamePad-web-guest-qr-<ip>.png`) that opens the page in AUTO
-   and takes the next free pad without changing the tab's stored slot.
+   server for printing or sharing.
 
 The default port is **TCP 9878** (the control port + 2). The `k` value is a
 random pairing key generated for each run. Keep the full URL: without the key
@@ -63,20 +61,19 @@ Safari, using the same local WebSocket as every other browser.
   The page declares `apple-mobile-web-app-capable`, so it opens as a standalone
   pad without Safari's bars. This is the iPhone replacement for **FULL SCREEN**,
   which iOS Safari does not allow (the setting shows **N/A**).
-- **Make the pairing key stable before you save the shortcut.** A Home Screen
-  icon keeps the original URL, including `?k=`, but the key is random for every
-  server run by default. Start the server with
-  `--web-key-file lemoGamePad-web.key` (or a fixed `--web-key`) and scan the QR
-  once; the saved shortcut then keeps working after a restart. The page also
-  caches the last valid key locally, so a shortcut saved without a query string
-  can reconnect on its own. See [Command-line options](COMMAND-LINE.md).
-- **The Home Screen link follows IP changes.** The Rust receiver advertises a
-  stable `<PC name>.local` address with mDNS and prints/QRs that name instead of
-  today's LAN IP. Add that printed URL to Home Screen once; after DHCP moves the
-  PC, the `.local` name resolves to its new IP. The name is editable in the
-  receiver's Settings tab or with `--web-mdns-name`; `--no-mdns` keeps the old
-  IP-only link. If port 5353 is unavailable, the receiver falls back to the IP
-  link and the printed link changes with it.
+- **The pairing key is stable by default.** A Home Screen icon keeps the
+  original URL, including `?k=`. The receiver now creates and reuses
+  `~/lemoGamePad-web.key` on first run, so the saved shortcut keeps working
+  after a restart. Use `--web-key-file PATH` or a fixed `--web-key` only when
+  you want a different key. The page also caches the last valid key locally, so
+  a shortcut saved without a query string can reconnect on its own. See
+  [Command-line options](COMMAND-LINE.md).
+- **The Home Screen link uses the LAN IP.** The receiver prints and QRs the
+  selected `http://PC-IP:9878/?k=...` URL. Add that URL to Home Screen once; if
+  DHCP gives the PC a new address, scan the new QR again. The key stays the
+  same by default, so only the address changes. An open pad receives a
+  **COPY NEW LINK** card when the receiver notices the move; a tab that already
+  lost its socket needs the URL from the panel or console.
 - **An in-app card shows the exact steps.** Once the pad is open on iPhone, a
   short **ADD TO HOME SCREEN** card explains Safari's Share → Add to Home Screen
   gesture. It can be dismissed with **GOT IT** (remembered) or **LATER**.
@@ -109,9 +106,9 @@ their last released state, so a lost socket cannot leave a stuck input.
 This plain build serves the browser pad over HTTP. The Service Worker/offline
 Home Screen launch requires HTTPS and is therefore not available here. You can
 still add the pad to the iPhone Home Screen; that shortcut opens the LAN page
-while the PC is on. Use `--web-key-file` so the saved `?k=` link survives server
-restarts, and prefer the Rust receiver's `<PC name>.local` link so the shortcut
-follows LAN IP changes.
+while the PC is on. The default `~/lemoGamePad-web.key` keeps the saved `?k=`
+link valid across server restarts; the printed LAN-IP URL is the only browser
+pad link.
 
 ### Wi-Fi setup QR
 
@@ -171,8 +168,8 @@ Tap the status pill to open **CONTROL CENTRE**:
   creates every lower pad first; a move to an unused slot creates that pad too.
   **P1 is the host seat** and gets a **LOCK PARTY** button here. The first tab
   takes P1; if P1 swaps, the new P1 player becomes host. While the party is
-  locked, guests cannot move or swap seats, but they keep sending input and a
-  new guest can still take a free pad. The lock is released if the host leaves.
+  locked, other tabs cannot move or swap seats, but they keep sending input and
+  a tab in AUTO can still take a free pad. The lock is released if the host leaves.
 - **Appearance** — the same ten themes as Android (Midnight Black, Cyberpunk,
   Arctic, AMOLED, Racing Red, Xbox, PlayStation, Minimal, Retro Arcade and
   Stealth), with a cross-fade when switching, PlayStation or Xbox face-button
@@ -275,12 +272,10 @@ it also silences the iOS sound-cue fallback.
 
 | Flag | Effect |
 | --- | --- |
-| *(default)* | Browser pad enabled on control port + 2. |
+| *(default)* | Browser pad enabled on control port + 2; key saved in `~/lemoGamePad-web.key`. |
 | `--web-port 8080` | Use a different TCP port. |
-| `--web-key mysecret` | Use a fixed pairing key instead of a random one. |
-| `--web-key-file lemoGamePad-web.key` | Reuse a saved key across restarts (stable Home Screen URL). |
-| `--web-mdns-name mypc` | Advertise `mypc.local` instead of the PC host name (Rust receiver). |
-| `--no-mdns` | Use the LAN IP link only (Rust receiver). |
+| `--web-key mysecret` | Use a fixed pairing key instead of the saved one. |
+| `--web-key-file PATH` | Use a different key file (stable Home Screen URL). |
 | `--wifi-qr` | Also print a Wi-Fi setup QR for the PC's active network (contains the password). |
 | `--no-web` | Do not start the browser pad at all. |
 | `--no-video` | Keep the pad but disable the PC screen stream (and preview). |
@@ -293,7 +288,8 @@ not load; the console prints the exact `netsh` command to fix it. On Linux,
 ## Security
 
 - The page and both WebSockets (`/ws` for control, `/screen` for the preview)
-  require the per-run key in the URL. They use plain LAN `http://` / `ws://`.
+  require the saved pairing key in the URL. They use plain LAN `http://` /
+  `ws://`.
 - WebSocket upgrades are rejected when the browser's `Origin` does not match the
   page's host, so a malicious website open in another tab cannot silently drive
   the pad or read the screen preview.
@@ -306,8 +302,9 @@ not load; the console prints the exact `netsh` command to fix it. On Linux,
 - The server binds the normal LAN interfaces, like the phone protocol. **Do not
   port-forward TCP 9878** (or UDP 9876 / TCP 9877) on your router.
   This is a LAN feature, not an internet service.
-- The key is printed in the console and stored in the QR PNG. Treat it like a
-  temporary password; restart the server to rotate it.
+- The key is printed in the console, stored in the QR PNG and saved with
+  owner-only permissions in `~/lemoGamePad-web.key`. Treat it like a password;
+  delete that file (or pass a new `--web-key`) to rotate it.
 
 See [SECURITY.md](../SECURITY.md) for the full threat model.
 
@@ -316,8 +313,8 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 | Symptom | Fix |
 | --- | --- |
 | Page does not load | Check the URL's IP and port, confirm the device is on the same Wi-Fi, and allow TCP 9878 through the firewall. If the link stopped working after the PC joined a different network, the IP changed: the console prints `Network changed` with the new `Web pad` URL (and rewrites the QR images) within about ten seconds, so use that one or rescan the code. |
-| Home Screen pad stopped after the PC moved networks | The saved URL still has the old IP. Use the `.local` link printed by the Rust receiver and add that to Home Screen once; with `--web-key-file` only the address changes. If the console says mDNS is unavailable, reserve a static DHCP IP or use `--web-mdns-name` with a resolvable hostname. |
-| `Pairing link is not valid` | The server restarted (new random key) or the `?k=` part was dropped. Copy the current URL or rescan the web QR. |
+| Home Screen pad stopped after the PC moved networks | The saved URL still has the old IP. Scan the current web QR from the Pairing tab (or copy the `Web pad` URL printed in the console) and add that URL to Home Screen again. The key is stable by default; reserving a static DHCP IP keeps the address stable too. An open pad shows a **COPY NEW LINK** card when the server notices the move. |
+| `Pairing link is not valid` | The saved key file was removed/changed, an explicit `--web-key` changed, or the `?k=` part was dropped. Copy the current URL or rescan the web QR. |
 | Page loads but the dot stays red | The WebSocket is blocked. Some guest / AP-isolation Wi-Fi networks block device-to-device traffic; use a normal network or USB tethering. |
 | No controller appears | All `--max-phones` slots are busy. Disconnect an idle phone or raise the limit (maximum eight). |
 | P1–P8 request is ignored | Another device already has that pad, and that player has not accepted the swap (or declined / did not answer within 10 s). The page stays on its current pad; a free requested slot is honoured in order, so P5 is the game's fifth controller. If the host has locked the party, only the host can change seats until it unlocks or disconnects. |
@@ -325,11 +322,11 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 | Controls feel delayed | Prefer 5 GHz Wi-Fi and close background downloads. Try TURBO, and keep the tab in the foreground. |
 | Theme or layout did not persist | Private/incognito windows may block `localStorage`; the session still works. |
 | No vibration on iPhone | Safari has no Vibration API; the sound-cue fallback plays a quiet tone instead. On Android, check that the browser is allowed to vibrate. |
-| Home Screen shortcut shows `401` after a server restart | The saved URL contains an old explicit `?k=`. Start the server with `--web-key-file` (or a fixed `--web-key`), then add the page to Home Screen again from the new QR. A shortcut created without a query string uses the browser's cached key; clear site data if that key is stale. |
+| Home Screen shortcut shows `401` after a server restart | The saved URL contains an old explicit `?k=` or the default key file was deleted. The receiver now recreates and reuses `~/lemoGamePad-web.key`; add the page to Home Screen again from the current QR. A shortcut created without a query string uses the browser's cached key; clear site data if that key is stale. |
 | Pad stays CONNECTING after the iPhone wakes | It reconnects on wake and when Wi-Fi returns; otherwise tap **RECONNECT**, or disable Auto-Lock while playing. |
 | iPhone opens the pad in Safari instead of full screen | iOS Safari has no Fullscreen API. Add the page to the Home Screen; it then opens as a standalone pad. |
 | No gyro aim on iPhone | Gyro is Android-app-only. iOS sensor access needs a secure context, but the browser pad never requests motion permission. |
-| Home Screen icon will not open while the PC is off | This plain HTTP build has no Service Worker/offline Home Screen launch. The Home Screen link works while the PC is on; offline launch requires HTTPS and is not available in 2.2.10. |
+| Home Screen icon will not open while the PC is off | This plain HTTP build has no Service Worker/offline Home Screen launch. The Home Screen link works while the PC is on; offline launch requires HTTPS and is not available in 2.2.11. |
 | Preview or dragging misbehaves on an old iPhone | iOS 13+ is the supported floor. Older versions get a basic touch pad, but Pointer Events for preview dragging and iOS 13+ layout behaviour are not available. |
 | Preview says `SCREEN OFF` | The server's screen stream is disabled (`--no-video`), still starting, or unavailable on this platform. The rest of the pad keeps working. |
 | Preview keeps retrying | Only a few viewers can share the stream; close other phones/tabs or restart the screen stream. |

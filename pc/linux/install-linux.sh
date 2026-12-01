@@ -546,13 +546,28 @@ if [ "$DO_SHORTCUT" -eq 1 ]; then
         ln -sfn "$START_CMD" "$BIN_DIR/lemogamepad"
         chown -h "$TARGET_USER:$TARGET_GROUP" "$BIN_DIR/lemogamepad" 2>/dev/null || true
 
+        # Release packages ship the pad icon; source checkouts keep the theme icon.
+        ICON_NAME=input-gaming
+        ICON_SRC="$HERE/lemogamepad.png"
+        if [ -f "$ICON_SRC" ]; then
+            ICON_NAME=lemogamepad
+            ICON_DIR="$TARGET_HOME/.local/share/icons"
+            if [ "$DRY_RUN" -eq 1 ]; then
+                echo "  [dry-run] install $ICON_SRC into $ICON_DIR"
+            else
+                install -d -m 0755 "$ICON_DIR"
+                install -m 0644 "$ICON_SRC" "$ICON_DIR/lemogamepad.png"
+                chown "$TARGET_USER:$TARGET_GROUP" "$ICON_DIR" "$ICON_DIR/lemogamepad.png" 2>/dev/null || true
+            fi
+        fi
+
         cat > "$APP_DIR/lemogamepad.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=lemoGamePad ultimate
 Comment=lemoGamePad gamepad receiver and desktop control panel
 Exec="$BIN_DIR/lemogamepad"
-Icon=input-gaming
+Icon=$ICON_NAME
 Terminal=$TERMINAL
 Categories=Game;Utility;
 StartupNotify=false

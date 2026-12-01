@@ -12,7 +12,6 @@ pub struct Config {
     pub web_port: u16,
     pub web_key: String,
     pub web_key_file: String,
-    pub web_mdns_name: String,
     pub video_fps: u32,
     pub video_width: u32,
     pub video_quality: u8,
@@ -35,7 +34,6 @@ impl Default for Config {
             web_port: 9878,
             web_key: String::new(),
             web_key_file: String::new(),
-            web_mdns_name: crate::mdns::suggest(&crate::util::hostname()),
             video_fps: 60,
             video_width: 480,
             video_quality: 42,
@@ -47,7 +45,7 @@ impl Default for Config {
     }
 }
 
-const USAGE: &str = "usage: lemoGamePad-server [options]\n\n  --port PORT            control UDP port (default 9876)\n  --pad x360|ds4         virtual pad type (default x360)\n  --max-phones N         phones sharing this PC, 1-8 (default 8)\n  --no-rumble            do not forward rumble to the phone\n  --no-video             disable the PC screen stream\n  --video-port PORT      screen stream TCP port (default control + 1)\n  --no-web               disable the browser gamepad\n  --web-port PORT        browser pad HTTP/WebSocket port (default control + 2)\n  --web-key KEY          fixed browser pairing key\n  --web-key-file PATH    store/reuse the browser key in PATH\n  --web-mdns-name NAME   advertise NAME.local so a Home Screen link survives IP changes\n  --no-mdns              use the LAN IP link only (disable .local discovery)\n  --video-fps N          screen stream frame rate, 1-60 (default 60)\n  --video-width N        balanced stream width, 160-1280 (default 480)\n  --video-quality N      JPEG quality, 20-90 (default 42)\n  --no-qr                do not print the pairing QR code\n  --wifi-qr              also print a QR for the PC's current Wi-Fi (contains the password)\n  --no-install-deps      do not install drivers/open firewall (Windows)\n  --list-ip              print local IPs and exit\n  -h, --help             show this help\n";
+const USAGE: &str = "usage: lemoGamePad-server [options]\n\n  --port PORT            control UDP port (default 9876)\n  --pad x360|ds4         virtual pad type (default x360)\n  --max-phones N         phones sharing this PC, 1-8 (default 8)\n  --no-rumble            do not forward rumble to the phone\n  --no-video             disable the PC screen stream\n  --video-port PORT      screen stream TCP port (default control + 1)\n  --no-web               disable the browser gamepad\n  --web-port PORT        browser pad HTTP/WebSocket port (default control + 2)\n  --web-key KEY          fixed browser pairing key\n  --web-key-file PATH    store/reuse the browser key in PATH (default: ~/lemoGamePad-web.key)\n  --video-fps N          screen stream frame rate, 1-60 (default 60)\n  --video-width N        balanced stream width, 160-1280 (default 480)\n  --video-quality N      JPEG quality, 20-90 (default 42)\n  --no-qr                do not print the pairing QR code\n  --wifi-qr              also print a QR for the PC's current Wi-Fi (contains the password)\n  --no-install-deps      do not install drivers/open firewall (Windows)\n  --list-ip              print local IPs and exit\n  --version              print version and git commit, then exit\n  -h, --help             show this help\n";
 
 fn error(message: &str) -> ! {
     eprintln!("lemoGamePad-server: error: {message}");
@@ -56,10 +54,18 @@ fn error(message: &str) -> ! {
 }
 
 fn integer(value: &str, flag: &str) -> i64 {
-    value.parse::<i64>().unwrap_or_else(|_| error(&format!("argument {flag}: invalid integer value: '{value}'")))
+    value.parse::<i64>().unwrap_or_else(|_| {
+        error(&format!(
+            "argument {flag}: invalid integer value: '{value}'"
+        ))
+    })
 }
 
 pub fn parse(args: &[String]) -> Config {
+    if args.iter().any(|arg| arg == "--version") {
+        println!("{}", crate::build_info::version_line());
+        std::process::exit(0);
+    }
     let mut config = Config::default();
     let mut port = i64::from(config.port);
     let mut max_phones = config.max_phones as i64;
@@ -103,8 +109,6 @@ pub fn parse(args: &[String]) -> Config {
             "--web-port" => explicit_web_port = Some(integer(&take(), flag)),
             "--web-key" => config.web_key = take(),
             "--web-key-file" => config.web_key_file = take(),
-            "--web-mdns-name" => config.web_mdns_name = take(),
-            "--no-mdns" => config.web_mdns_name.clear(),
             "--video-fps" => video_fps = integer(&take(), flag),
             "--video-width" => video_width = integer(&take(), flag),
             "--video-quality" => video_quality = integer(&take(), flag),
@@ -177,32 +181,12 @@ pub fn parse(args: &[String]) -> Config {
     if !config.web_key.is_empty() && !config.web_key_file.is_empty() {
         println!("Both --web-key and --web-key-file given; using --web-key.");
     }
-    if !config.web_mdns_name.is_empty() {
-        match crate::mdns::normalize(&config.web_mdns_name) {
-            Ok(host) => config.web_mdns_name = host,
-            Err(err) => error(&format!("invalid --web-mdns-name: {err}")),
-        }
-    }
     config
 }
 
 #[cfg(test)]
 mod tests {
     use super::parse;
-
-    #[test]
-    fn parses_browser_mdns_name() {
-        let args = ["--web-mdns-name".to_string(), "DESK-PC".to_string()];
-        let config = parse(&args);
-        assert_eq!(config.web_mdns_name, "desk-pc.local");
-    }
-
-    #[test]
-    fn no_mdns_disables_the_stable_link() {
-        let args = ["--no-mdns".to_string()];
-        let config = parse(&args);
-        assert!(config.web_mdns_name.is_empty());
-    }
 
     #[test]
     fn wifi_qr_is_opt_in() {

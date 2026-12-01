@@ -2,6 +2,34 @@
 
 Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
+## 2.2.11
+
+- **Stable browser key by default.** The receiver creates and reuses
+  `~/lemoGamePad-web.key`, so saved Home Screen links keep their `?k=` value
+  across restarts. `--web-key` and `--web-key-file` still override it.
+- **DHCP-change hint.** The receiver pushes the new LAN URL to open browser
+  pads and the pad offers a one-tap **COPY NEW LINK** card. A tab that loses its
+  socket before the hint arrives still needs the URL from the panel or console.
+- **One build entrypoint.** `tools/build_release.py` runs the version guard,
+  core tests, Rust/Android builds, binary smoke tests, packaging and checksums;
+  CI and `tools/preflight.sh` use the same checks.
+- **Predictable release tree.** `dist/<version>/<target>/` holds binaries,
+  scripts, licenses, a build manifest and checksums, plus tidy Linux tar and
+  Windows zip packages with an icon and desktop entry.
+- **Pinned CI toolchains and tag safety.** CI uses Rust 1.100.0 plus Android
+  SDK platform 34 / Build Tools 34.0.0, validates on tag push, publishes only
+  on a published release, and rejects reused or backwards semver tags.
+- **Build identity.** Both binaries print semver and git SHA with `--version`,
+  and the desktop panel shows the same line under **Settings → About**.
+- **Removed guest QR/auto-join links.** Each LAN address now has one app QR and
+  one browser QR. Additional players use those same codes and pick AUTO or
+  P1–P8; party lock, the Wi-Fi setup QR and the input packet are unchanged.
+- **Android toolchain pin corrected.** Build Tools 36.0.0 is pinned in Gradle,
+  CI and docs to match AGP 9.5.1; the ignored 34.0.0 pin is gone.
+- **Guest-removal regression guards.** `tools/check_no_guest_qr.py` runs locally
+  and in CI, the smoke test checks the embedded pad for auto-join and the `net`
+  card, and a Rust unit test pins the `net` notice JSON.
+
 ## 2.2.10
 
 - **Android release notes are now automatic.** The updater and the first-run
@@ -10,6 +38,9 @@ Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/RE
 - **Offline-safe and non-blocking.** Notes are fetched in the background; a
   network failure shows no notes and never blocks pairing, playing or the update
   card. Downloads and installation still require the user and the OS.
+- **Removed the mDNS `.local` layer.** Browser pad links are plain LAN-IP URLs
+  again; `--web-mdns-name`, `--no-mdns`, the mDNS responder and its status field
+  are gone from the receiver, panel and docs.
 
 ## 2.2.9
 
@@ -23,8 +54,6 @@ Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/RE
 - **Kept browser Control Centre parity.** Compact six-tab header, per-card help,
   Battery saver, Connection Doctor and the same ten themes with preview before
   applying remain, along with browser-only layout sharing and screen preview.
-- **Kept mDNS `.local` links.** The Rust receiver still advertises a stable
-  `<PC name>.local` browser-pad URL; `--web-mdns-name` and `--no-mdns` remain.
 - **Kept Wi-Fi setup QR.** The Pairing tab and console can show a separate
   Wi-Fi QR with the two-scan flow and plaintext-password warning. Scan Wi-Fi
   first, then scan the app/browser QR.

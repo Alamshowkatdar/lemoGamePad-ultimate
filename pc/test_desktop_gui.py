@@ -100,7 +100,7 @@ class DesktopGuiTest(unittest.TestCase):
         self.assertIn("--no-rumble", args)
 
     def test_no_tls_flags(self):
-        """2.2.10 has one plain browser pad; never ask the receiver for TLS."""
+        """2.2.11 has one plain browser pad; never ask the receiver for TLS."""
         for config in (
             gui.GuiConfig(),
             gui.GuiConfig(port=19876, web_port=19878, web_key="KEY"),
@@ -130,9 +130,10 @@ class DesktopGuiTest(unittest.TestCase):
         options = dict(gui.pairing_options(STATUS, gui.GuiConfig(), "192.168.0.102"))
         self.assertTrue(options["App"].startswith("vpad://connect?"))
         self.assertIn("n=TEST-PC", options["App"])
-        self.assertIn("a=1", options["App guest"])
+        self.assertEqual(set(options), {"App", "Browser", "Wi-Fi setup"})
         self.assertEqual(options["Browser"], "http://192.168.0.102:9878/?k=KEY")
-        self.assertTrue(options["Browser guest"].endswith("&auto=1"))
+        self.assertNotIn("a=1", options["App"])
+        self.assertNotIn("&auto=", options["Browser"])
         self.assertIn("Wi-Fi setup", options)
         wifi_options = dict(
             gui.pairing_options(
@@ -144,19 +145,9 @@ class DesktopGuiTest(unittest.TestCase):
         )
         self.assertTrue(wifi_options["Wi-Fi setup"].startswith("WIFI:T:WPA;"))
         self.assertIn(r"S=Home\;5G", wifi_options["Wi-Fi setup"])
-        mdns = dict(
-            gui.pairing_options(
-                dict(STATUS, web_mdns="lemo-1234.local"),
-                gui.GuiConfig(),
-                "192.168.0.102",
-            )
-        )
-        self.assertEqual(
-            mdns["Browser"], "http://lemo-1234.local:9878/?k=KEY"
-        )
         stopped = dict(
             gui.pairing_options(
-                dict(STATUS, running=False, web_mdns="lemo-1234.local"),
+                dict(STATUS, running=False),
                 gui.GuiConfig(),
                 "192.168.0.102",
             )
@@ -191,7 +182,7 @@ class DesktopGuiTest(unittest.TestCase):
             self.assertIsNone(gui.read_server_status(path))
 
     def test_version_comparison(self):
-        self.assertEqual(gui.APP_VERSION, "2.2.10")
+        self.assertEqual(gui.APP_VERSION, "2.2.11")
         self.assertEqual(gui.version_tuple("v2.2.5"), (2, 2, 5))
         self.assertTrue(gui.is_newer_version("v2.2.5", "2.2.1"))
         self.assertFalse(gui.is_newer_version("2.2.1", "2.2.1"))
@@ -215,10 +206,15 @@ class DesktopGuiTest(unittest.TestCase):
             def __exit__(self, *_args) -> bool:
                 return False
 
+        parts = list(gui.version_tuple(gui.APP_VERSION))
+        parts.extend([0] * max(0, 3 - len(parts)))
+        parts[-1] += 1
+        tag = "v" + ".".join(str(part) for part in parts)
+        version = tag.lstrip("v")
         payload = json.dumps(
             {
-                "tag_name": "v2.2.11",
-                "name": "2.2.11",
+                "tag_name": tag,
+                "name": version,
                 "html_url": "https://example.invalid/not-trusted",
             }
         ).encode()
@@ -226,8 +222,8 @@ class DesktopGuiTest(unittest.TestCase):
             gui.urllib.request, "urlopen", return_value=FakeResponse(payload)
         ) as urlopen:
             info = gui.fetch_latest_release()
-        self.assertEqual(info["version"], "2.2.11")
-        self.assertEqual(info["url"], gui.release_url("v2.2.11"))
+        self.assertEqual(info["version"], version)
+        self.assertEqual(info["url"], gui.release_url(tag))
         self.assertNotIn("example.invalid", info["url"])
         self.assertEqual(urlopen.call_args.args[0].full_url, gui.RELEASES_API)
 
@@ -255,9 +251,10 @@ class DesktopGuiTest(unittest.TestCase):
         self.assertIn('name = "lemoGamePad-app"', cargo)
         self.assertIn("eframe", cargo)
         workflow = (pc_dir.parent / ".github/workflows/release-android.yml").read_text()
-        self.assertIn("target/release/lemoGamePad-app", workflow)
-        self.assertIn("target/release/lemoGamePad-app.exe", workflow)
-        self.assertIn("src/gui/main.rs", workflow)
+        self.assertIn("tools/build_release.py --target linux", workflow)
+        self.assertIn("tools/build_release.py --target windows", workflow)
+        self.assertIn("dist/$version/linux", workflow)
+        self.assertIn("dist/$version/windows", workflow)
 
 
 if __name__ == "__main__":
