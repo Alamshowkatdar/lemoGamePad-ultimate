@@ -17,7 +17,7 @@ Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/RE
   scripts, licenses, a build manifest and checksums, plus tidy Linux tar and
   Windows zip packages with an icon and desktop entry.
 - **Pinned CI toolchains and tag safety.** CI uses Rust 1.100.0 plus Android
-  SDK platform 34 / Build Tools 34.0.0, validates on tag push, publishes only
+  SDK platform 34 / Build Tools 36.0.0, validates on tag push, publishes only
   on a published release, and rejects reused or backwards semver tags.
 - **Build identity.** Both binaries print semver and git SHA with `--version`,
   and the desktop panel shows the same line under **Settings → About**.
