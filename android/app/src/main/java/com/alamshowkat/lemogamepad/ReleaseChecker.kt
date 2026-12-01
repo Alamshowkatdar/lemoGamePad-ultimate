@@ -100,7 +100,7 @@ internal object ReleaseChecker {
     @Synchronized
     private fun latestRelease(): ReleaseInfo? = cache["latest"] ?: fetch("latest", API_URL)
 
-    /** Fetch a release by version. Tags may be plain (2.2.11) or prefixed (v1.7.0). */
+    /** Fetch a release by version. Tags may be plain (2.2.12) or prefixed (v1.7.0). */
     @Synchronized
     private fun releaseForVersion(version: String): ReleaseInfo? {
         val plain = version.trim().removePrefix("v")

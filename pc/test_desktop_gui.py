@@ -100,7 +100,7 @@ class DesktopGuiTest(unittest.TestCase):
         self.assertIn("--no-rumble", args)
 
     def test_no_tls_flags(self):
-        """2.2.11 has one plain browser pad; never ask the receiver for TLS."""
+        """2.2.12 has one plain browser pad; never ask the receiver for TLS."""
         for config in (
             gui.GuiConfig(),
             gui.GuiConfig(port=19876, web_port=19878, web_key="KEY"),
@@ -182,7 +182,7 @@ class DesktopGuiTest(unittest.TestCase):
             self.assertIsNone(gui.read_server_status(path))
 
     def test_version_comparison(self):
-        self.assertEqual(gui.APP_VERSION, "2.2.11")
+        self.assertEqual(gui.APP_VERSION, "2.2.12")
         self.assertEqual(gui.version_tuple("v2.2.5"), (2, 2, 5))
         self.assertTrue(gui.is_newer_version("v2.2.5", "2.2.1"))
         self.assertFalse(gui.is_newer_version("2.2.1", "2.2.1"))

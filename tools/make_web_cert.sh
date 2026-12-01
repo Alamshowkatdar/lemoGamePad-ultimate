@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Create a local CA plus a legacy browser-pad HTTPS certificate that covers the
 # supplied host name and LAN IP. Existing CA files are reused so the phone only
-# has to trust the CA once. This helper is not used by the plain 2.2.11 pad.
+# has to trust the CA once. This helper is not used by the plain 2.2.12 pad.
 set -euo pipefail
 
 host=${1:-$(hostname)}

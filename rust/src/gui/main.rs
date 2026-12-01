@@ -43,7 +43,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const APP_VERSION: &str = "2.2.11";
+const APP_VERSION: &str = "2.2.12";
 // Setup scripts and the signed ViGEmBus installer are compiled into the binary
 // so "Install dependencies" works offline with only the single EXE.
 #[cfg(target_os = "linux")]

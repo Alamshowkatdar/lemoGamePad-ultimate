@@ -2,6 +2,17 @@
 
 Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
+## 2.2.12
+
+- **Fixed the Windows release job.** The runner uses PowerShell, so the pinned
+  Rust toolchain and release tag now use PowerShell variable syntax. Windows
+  builds and uploads alongside Android and Linux again.
+- **Complete release checksums.** The aggregate `SHA256SUMS.txt` is generated
+  only after all three platform jobs succeed.
+- **Supersedes 2.2.11.** That release is left published with its Android and
+  Linux assets; 2.2.12 is the complete set. No app behaviour, transport, QR flow
+  or packet layout changed.
+
 ## 2.2.11
 
 - **Stable browser key by default.** The receiver creates and reuses

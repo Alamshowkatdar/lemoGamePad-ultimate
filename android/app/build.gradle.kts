@@ -20,8 +20,8 @@ android {
         applicationId = "com.alamshowkat.lemogamepad"
         minSdk = 24
         targetSdk = 34
-        versionCode = 49
-        versionName = "2.2.11"
+        versionCode = 50
+        versionName = "2.2.12"
     }
 
     signingConfigs {

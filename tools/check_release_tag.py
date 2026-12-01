@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fail when a release tag reuses or goes backwards over a semver label.
 
-    python3 tools/check_release_tag.py --tag 2.2.11
+    python3 tools/check_release_tag.py --tag 2.2.12
 
-Tags such as `2.2.11` and `v2.2.11` are aliases of the same label. Two aliases
+Tags such as `2.2.12` and `v2.2.12` are aliases of the same label. Two aliases
 that point at the same commit are allowed; the same label on a different commit
 is not. A tag older than an existing tag is also rejected so a broken release
 cannot quietly move a published version backwards.
