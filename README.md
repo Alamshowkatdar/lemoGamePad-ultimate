@@ -4,7 +4,7 @@
 
 Wi-Fi-to-PC · Bluetooth HID gamepad (PC + Android) · USB · PC screen preview · **browser pad**
 
-by **Alam showkat**
+by **Alam Showkat** ([@Alamshowkatdar](https://github.com/Alamshowkatdar) · [portfolio](https://alam-showkat.vercel.app/))
 
 [![Latest release](https://img.shields.io/github/v/release/Alamshowkatdar/lemoGamePad-ultimate?label=release)](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
