@@ -1,4 +1,4 @@
-# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8 / 2.2.9 / 2.2.10 / 2.2.11 / 2.2.12
+# Review notes — 1.3.6 / 1.3.7 / 1.4.0 / 1.5.0 / 1.6.0 / 1.6.1 / 1.6.2 / 1.6.3 / 1.6.4 / 1.6.5 / 1.6.6 / 1.6.7 / 1.6.8 / 1.6.9 / 1.6.10 / 1.6.11 / 1.6.12 / 1.6.13 / 1.7.0 / 2.0.0 / 2.0.1 / 2.0.2 / 2.0.3 / 2.1.0 / 2.1.1 / 2.1.2 / 2.1.3 / 2.1.4 / 2.1.5 / 2.2 / 2.2.1 / 2.2.2 / 2.2.3 / 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 / 2.2.8 / 2.2.9 / 2.2.10 / 2.2.11 / 2.2.12 / 2.2.13
 
 A pass over the whole app (Kotlin sources, manifest, Gradle files, CI) focused on
 bugs, UI smoothness, and making the phone-to-phone Bluetooth gamepad honest.
@@ -34,6 +34,24 @@ This file records what was found and what changed, so the reasoning does not get
 lost between releases.
 
 ---
+
+## One download per platform (2.2.13)
+
+The release page carried two PC binaries — the desktop panel and a console
+receiver — plus both binaries inside the Linux tar and Windows zip. Users had
+to guess which one to run, and the console copy still sent Windows users to the
+ViGEmBus download page because only the panel embedded the driver installer.
+
+Releases now attach the desktop app and the Android APK only. The panel already
+embeds the receiver (2.2.2), the firewall helper and the signed ViGEmBus 1.22.0
+installer (2.2.3), so **Install dependencies** works offline with one UAC/admin
+approval. The Linux tar and Windows zip contain one executable each, and the
+installer, manifest and checksum files are unchanged.
+
+The console receiver is still built and smoke-tested in CI, and is available to
+anyone who builds from source, but it is no longer a release asset. That removes
+the "which file do I need" question without changing the protocol, transport,
+QR flows or slot handling.
 
 ## Windows release workflow fix (2.2.12)
 

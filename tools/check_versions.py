@@ -126,8 +126,8 @@ def check_site(text: str, expected: str, errors: list[str]) -> None:
         expected, errors, "downloads release label",
     )
     check_all(
-        text, relative, rf"All ({VERSION_RE}) binaries",
-        expected, errors, "downloads binaries label",
+        text, relative, rf"All ({VERSION_RE}) downloads",
+        expected, errors, "downloads label",
     )
     if not re.search(rf'\bv{re.escape(expected)}\b', text):
         errors.append(f"{relative}: no 'v{expected}' badge label found")

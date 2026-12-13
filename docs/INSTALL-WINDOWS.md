@@ -9,16 +9,15 @@ and download:
 
 | File | Size | What it is |
 |---|---|---|
-| `lemoGamePad-app.exe` | ~20 MB | Desktop control panel. Starts the receiver and shows status, QR codes, settings and log. |
-| `lemoGamePad-server.exe` | ~2 MB | Native Rust console receiver. Prints the same status and QR codes as the panel. |
-| `allow_firewall.ps1` | ~1 KB | One-time helper to open the inbound ports (run as Administrator). |
+| `lemoGamePad-app.exe` | ~13 MB | Desktop control panel with the receiver, firewall helper and signed ViGEmBus installer inside. |
+| `allow_firewall.ps1` | ~4 KB | Optional one-time helper to open the inbound ports (run as Administrator). |
 | `SHA256SUMS.txt` | ~1 KB | Checksums for the release files. |
 
-The binaries are attached to the release, not stored in the git history.
-Both EXEs are native Rust programs; **Python is not required on the PC**.
-`release/` is a local build folder and is ignored by git.
+`lemoGamePad-app.exe` is the only PC program you need. It is a native Rust
+program; **Python is not required on the PC**. The Windows zip contains the same
+EXE and scripts. `release/` is a local build folder and is ignored by git.
 Most `pc\...` scripts mentioned below (firewall repair, ghost-pad cleanup, tests)
-ship with the **source repository**, not with the release binaries.
+ship with the **source repository**, not with the release.
 
 Linux and Android have their own guides:
 [Linux install](INSTALL-LINUX.md) · [Android app guide](ANDROID.md).
@@ -49,16 +48,15 @@ Linux and Android have their own guides:
    dependencies (asks UAC)**, confirm, and approve the UAC prompt. It adds the
    firewall rules and silently installs the bundled signed ViGEmBus driver, with
    no download. Nothing is installed without that confirmation and approval.
-3. Double-click `lemoGamePad-app.exe` for the desktop panel, or
-   `lemoGamePad-server.exe` for the console banner and QR. The panel supervises
+3. Double-click `lemoGamePad-app.exe` for the desktop panel. The panel contains
    the native receiver and starts it automatically. Use `--manual-start` to open
-   the panel first without starting the server.
+   the panel first without starting the receiver.
 
 The panel checks GitHub in the background and shows a dismissible **Update
 available** banner with **View release**; it never downloads anything. Add
 `--no-update-check` if you want to skip that check.
 
-The console shows something like:
+The panel log shows something like:
 
 ```
 lemoGamePad ultimate  -  virtual Xbox 360 gamepad
@@ -74,8 +72,8 @@ PC IP        : 192.168.1.23
 Web pad      : http://192.168.1.23:9878/?k=ABC123
 ```
 
-The console also prints a **QR code** you can scan from the phone. The desktop
-app shows the same details in **Status** and the QR in **Pairing / QR**.
+The panel shows a **QR code** you can scan from the phone in **Pairing / QR**,
+along with the same details in **Status**.
 
 The default is 8 controller slots. Windows games that read XInput still see at
 most four pads; pads 5–8 automatically use the DualShock 4/HID backend so

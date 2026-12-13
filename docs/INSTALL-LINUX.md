@@ -4,8 +4,8 @@
 
 ## Release binaries
 
-Keep `lemoGamePad-app`, `lemoGamePad-server` and `install-linux.sh` in the same
-folder, then:
+Keep `lemoGamePad-app` and `install-linux.sh` in the same folder (or use the
+Linux tar, which contains both), then:
 
 ```bash
 sudo sh install-linux.sh
@@ -16,18 +16,16 @@ You can also open the panel first and use **Settings → Install dependencies**.
 It asks for confirmation, then shows the system admin prompt; it never installs
 anything automatically.
 
-`lemoGamePad-app` opens the desktop control panel and starts the server; use
-`lemoGamePad-server` if you prefer the console banner. The installer prefers the
-app for the application-menu launcher and falls back to the console receiver
-when the app is not present.
+`lemoGamePad-app` opens the desktop control panel and contains the receiver.
+The installer prefers the app for the application-menu launcher; the console
+receiver is only available from a source build.
 
-The installer notices the prebuilt binaries. Both `lemoGamePad-server` and
-`lemoGamePad-app` are native Rust binaries, so no Python is needed to play. It
-sets up `uinput`, installs the X11 libraries needed by the panel and a Wayland
-screen-capture helper when needed, opens the firewall ports if `ufw`/`firewalld`
-is active, and adds the application-menu launcher. In a source checkout it also
-creates `pc/.venv` for optional reference/test scripts; that is for contributors,
-not for playing.
+The installer notices the prebuilt app. It is a native Rust binary, so no Python
+is needed to play. It sets up `uinput`, installs the X11 libraries needed by the
+panel and a Wayland screen-capture helper when needed, opens the firewall ports
+if `ufw`/`firewalld` is active, and adds the application-menu launcher. In a
+source checkout it also creates `pc/.venv` for optional reference/test scripts;
+that is for contributors, not for playing.
 
 The panel checks GitHub in the background and shows a dismissible **Update
 available** banner with **View release**; it never downloads anything. Add
@@ -57,20 +55,19 @@ also creates `pc/.venv` for optional Python test scripts; release installs skip
 that step. It is safe to rerun, and `pc/linux/install-uinput.sh` still works as
 an alias for older instructions.
 
-Then start the desktop panel or the console receiver:
+Then start the desktop panel (the console receiver is a source-only tool for
+headless machines and scripts):
 
 ```bash
 pc/gui.sh          # desktop control panel
-pc/linux/run.sh    # console receiver
 ```
 
-`pc/gui.sh` builds and starts the native Rust panel on first use;
-`pc/linux/run.sh` starts the native receiver directly. You can also run them
-yourself:
+`pc/gui.sh` builds and starts the native Rust panel on first use. You can also
+run it yourself:
 
 ```bash
 rust/target/release/lemoGamePad-app --manual-start  # open without starting
-rust/target/release/lemoGamePad-server
+rust/target/release/lemoGamePad-server              # source-only console receiver
 ```
 
 `install-linux.sh --dry-run` shows what it would do. Use `--no-packages`,
@@ -79,7 +76,8 @@ rust/target/release/lemoGamePad-server
 The banner shows `uinput : OK (virtual gamepad via /dev/uinput)` when the pad is
 ready. The server never runs `sudo` or pip-installs behind your back while it is
 running on Linux; if something is missing it prints the exact command.
-`./pc/build_linux.sh` builds both native binaries with Cargo into `dist/`.
+`./pc/build_linux.sh` builds both native binaries with Cargo into `dist/`; only
+the app is published in releases.
 
 Linux notes:
 

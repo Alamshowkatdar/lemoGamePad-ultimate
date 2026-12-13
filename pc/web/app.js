@@ -2166,7 +2166,7 @@
   });
 
   // ------------------------------------------------------------------ network
-  const VERSION = "2.2.12";
+  const VERSION = "2.2.13";
   let socket = null;
   let connected = false;
   let manualOffline = false;

@@ -204,7 +204,7 @@ jobs:
           cp "$dir/manifest.json" linux-manifest.json
           cp "$dir/SHA256SUMS.txt" linux-SHA256SUMS.txt
           gh release upload "$RELEASE_TAG" \
-            "$dir/lemoGamePad-server" "$dir/lemoGamePad-app" "$dir/install-linux.sh" \
+            "$dir/lemoGamePad-app" "$dir/install-linux.sh" \
             "$package" linux-manifest.json linux-SHA256SUMS.txt --clobber
 
   windows:
@@ -247,7 +247,7 @@ jobs:
           Copy-Item "$dir/manifest.json" windows-manifest.json -Force
           Copy-Item "$dir/SHA256SUMS.txt" windows-SHA256SUMS.txt -Force
           gh release upload $env:RELEASE_TAG `
-            "$dir/lemoGamePad-server.exe" "$dir/lemoGamePad-app.exe" "$dir/allow_firewall.ps1" `
+            "$dir/lemoGamePad-app.exe" "$dir/allow_firewall.ps1" `
             $package.FullName windows-manifest.json windows-SHA256SUMS.txt --clobber
 
   checksums:

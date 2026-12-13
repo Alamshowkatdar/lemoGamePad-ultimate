@@ -86,10 +86,10 @@ is missing. **AUTO** probes everything.
 
 ## Pair the app with the PC
 
-The fastest way is the QR code in the server window:
+The fastest way is the QR code in the desktop app's **Pairing / QR** tab:
 
 1. Tap the status pill.
-2. Tap **Scan QR** and point the camera at the code in the console.
+2. Tap **Scan QR** and point the camera at the code in the panel.
 3. Tap **Connect**.
 
 Other ways:
@@ -344,9 +344,9 @@ FPS; a throttled toast explains the first change in a while. All three profiles
 still target 60 fps, so automatic changes never trade frame rate for detail.
 
 ```powershell
-lemoGamePad-server.exe --video-width 480 --video-fps 60 --video-quality 45
-lemoGamePad-server.exe --no-video
-lemoGamePad-server.exe --video-port 9990
+lemoGamePad-app.exe --video-width 480 --video-fps 60 --video-quality 45
+lemoGamePad-app.exe --no-video
+lemoGamePad-app.exe --video-port 9990
 ```
 
 Those options set the **BALANCED** profile; **LOW** and **HIGH** keep the same

@@ -13,29 +13,28 @@ by **Alam Showkat** ([@Alamshowkatdar](https://github.com/Alamshowkatdar) · [po
 
 [**Website & downloads →**](https://alamshowkatdar.github.io/lemoGamePad-ultimate/) · [Download the latest release →](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) · [Report an issue](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/issues)
 
-**App source version:** 2.2.12. Download the signed APK and the Windows/Linux server from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.12** APK and receiver together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
+**App source version:** 2.2.13. Download the signed APK and the Windows/Linux desktop app from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.13** APK and desktop app together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
 
 ---
 
 ## What it is
 
-`lemoGamePad ultimate` is two small programs:
+`lemoGamePad ultimate` is two downloads:
 
 | Piece | Runs on | What it does |
 | --- | --- | --- |
 | **lemoGamePad ultimate** (APK) | Android 7.0+ | Draws the pad, sends your inputs, shows the PC screen in a small window, and notifies you when a newer release is published. |
-| **lemoGamePad-app.exe** / **`lemoGamePad-app`** | Windows 10 / 11, Linux | Desktop control panel: start/stop the receiver, see live players and host, show/copy/save pairing QR codes, change settings and read the log. |
-| **lemoGamePad-server.exe** / **`lemoGamePad-server`** | Windows 10 / 11, Linux | Native Rust console receiver. Receives inputs and creates a **real virtual gamepad** — Xbox 360 (or DualShock 4 with `--pad ds4`) through ViGEmBus on Windows, or evdev/uinput on Linux. |
+| **lemoGamePad-app.exe** / **`lemoGamePad-app`** | Windows 10 / 11, Linux | Desktop control panel with the receiver built in. It creates a **real virtual gamepad** — Xbox 360 (or DualShock 4 with `--pad ds4`) through ViGEmBus on Windows, or evdev/uinput on Linux — and shows live players, pairing QR codes, settings and the log. |
 
 Windows sees genuine controllers with analog sticks and pressure-sensitive
 triggers. No root, no dongle, no proprietary receiver, and **no Python install on
-the PC** — both the receiver and the desktop panel are native Rust binaries. On
+the PC** — the desktop app and its receiver are one native Rust program. On
 Linux the receiver needs no root either, only access to `/dev/uinput`.
 
 ```
 ┌─────────────────┐        Wi-Fi / USB          ┌────────────────────────┐   ┌──────────────┐
-│  Android phone  │ ──────────────────────────▶ │  lemoGamePad-server    │──▶│ virtual pads │
-│  gamepad + PiP  │ ◀────────────────────────── │  (Windows .exe/Linux)  │   │  1-8 pads    │
+│  Android phone  │ ──────────────────────────▶ │  lemoGamePad-app       │──▶│ virtual pads │
+│  gamepad + PiP  │ ◀────────────────────────── │  (receiver inside)     │   │  1-8 pads    │
 └─────────────────┘      PC screen JPEG stream   └────────────────────────┘   └──────────────┘
          ▲                                                            ▲
          └──────────────── up to 8 phones ────────────────────────────┘
@@ -50,13 +49,13 @@ the host reads it directly; the app never connects automatically on launch.
 
 ## Get started
 
-1. Download the signed APK and the receiver from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest).
-2. Start `lemoGamePad-app` on Windows/Linux for the desktop panel, or use `lemoGamePad-server.exe` / `lemoGamePad-server` for the console. The panel supervises the same native receiver and shows the pairing QR automatically.
+1. Download the signed APK and the desktop app from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest).
+2. Start `lemoGamePad-app` on Windows/Linux. The panel contains the receiver, so it shows the pairing QR automatically; there is no separate server download.
 3. Open the phone app in landscape, tap **Connect**, and it becomes controller **P1**. Add more phones for up to eight pads.
 
-Prefer no install? In the app's **Pairing / QR** tab choose **Browser**, or start the console server and open the **Web pad** URL it prints on a phone, iPhone or laptop on the same Wi-Fi. This is a plain HTTP/WebSocket local page on port `9878`; the Service Worker/offline Home Screen launch requires HTTPS and is therefore not available in this build. iPhone can still add the pad to the Home Screen and use that link while the PC is on.
+Prefer no install? In the app's **Pairing / QR** tab choose **Browser**, or open the **Web pad** URL the app prints on a phone, iPhone or laptop on the same Wi-Fi. This is a plain HTTP/WebSocket local page on port `9878`; the Service Worker/offline Home Screen launch requires HTTPS and is therefore not available in this build. iPhone can still add the pad to the Home Screen and use that link while the PC is on.
 
-Full guides: [Android phone as a gamepad](https://alamshowkatdar.github.io/lemoGamePad-ultimate/ANDROID.html) · [Windows receiver](https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-WINDOWS.html) · [Linux receiver](https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-LINUX.html) · [Browser pad](https://alamshowkatdar.github.io/lemoGamePad-ultimate/WEB.html) · [Troubleshooting](https://alamshowkatdar.github.io/lemoGamePad-ultimate/TROUBLESHOOTING.html) · [Command-line options](https://alamshowkatdar.github.io/lemoGamePad-ultimate/COMMAND-LINE.html)
+Full guides: [Android phone as a gamepad](https://alamshowkatdar.github.io/lemoGamePad-ultimate/ANDROID.html) · [Windows app](https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-WINDOWS.html) · [Linux app](https://alamshowkatdar.github.io/lemoGamePad-ultimate/INSTALL-LINUX.html) · [Browser pad](https://alamshowkatdar.github.io/lemoGamePad-ultimate/WEB.html) · [Troubleshooting](https://alamshowkatdar.github.io/lemoGamePad-ultimate/TROUBLESHOOTING.html) · [Command-line options](https://alamshowkatdar.github.io/lemoGamePad-ultimate/COMMAND-LINE.html)
 
 ### Desktop control panel
 
@@ -82,8 +81,21 @@ is downloaded automatically. Use **Check update** in the title bar to recheck.
 It still uses the existing protocol — no packet layout or pairing format
 changed. From a source checkout, run `pc/gui.sh` after
 `pc/linux/install-linux.sh`; add `--manual-start` to open the panel without
-starting the server. `pc/desktop_gui.py` is the earlier Python/Tk reference and
+starting the receiver. `pc/desktop_gui.py` is the earlier Python/Tk reference and
 is not part of the shipped binaries.
+
+### New in 2.2.13
+
+- **One download per platform.** Releases publish the desktop app and the
+  Android APK only. The console receiver is no longer attached or bundled, so
+  there is no second PC file to choose.
+- **Dependency setup is offline.** `lemoGamePad-app` embeds the receiver, the
+  firewall helper and the signed ViGEmBus 1.22.0 installer. **Install
+  dependencies** needs one UAC/admin approval and no internet.
+- **Clearer docs.** Windows lists one EXE, Linux one app plus the installer, and
+  Android one APK. The headless receiver is documented as a source build.
+- **No runtime change.** The plain HTTP/WS pad, Wi‑Fi setup QR, 29-byte packet
+  and manual slot selection are unchanged from 2.2.12.
 
 ### New in 2.2.12
 
@@ -453,20 +465,20 @@ Everything is on the [latest release](https://github.com/Alamshowkatdar/lemoGame
 | File | Platform |
 | --- | --- |
 | `lemoGamePad-<version>.apk` (older releases: `app-release.apk`) | Android 7.0 / API 24 and newer |
-| `lemoGamePad-server.exe` | Windows 10 / 11 |
-| `lemoGamePad-server` + `install-linux.sh` | Linux (x86-64) |
+| `lemoGamePad-app.exe` | Windows 10 / 11 |
+| `lemoGamePad-app` + `install-linux.sh` (or the Linux tar) | Linux (x86-64) |
 | `SHA256SUMS.txt` | Checksums for the files above |
 
-1. Install the PC receiver — [Windows](docs/INSTALL-WINDOWS.md) or [Linux](docs/INSTALL-LINUX.md).
-2. Install the [Android app](docs/ANDROID.md#install-the-android-app) and pair it with the QR code shown by the server.
+1. Install the PC app — [Windows](docs/INSTALL-WINDOWS.md) or [Linux](docs/INSTALL-LINUX.md). It contains the receiver.
+2. Install the [Android app](docs/ANDROID.md#install-the-android-app) and pair it with the QR code shown by the panel.
 3. Pick a link — Wi-Fi (recommended) or USB — and play.
 
-**Prefer no PC server?** The app is also a standard Bluetooth HID gamepad. Pair
+**Prefer Bluetooth?** The app is also a standard Bluetooth HID gamepad. Pair
 **Lemo GamePad** once from a PC or Android host and it appears as a real
 controller — no driver, tethering or PC program. See
 [Bluetooth gamepad](#bluetooth-gamepad-no-pc-server).
 
-**No Android app?** Open the **Web pad** URL printed by the server on any
+**No Android app?** Open the **Web pad** URL printed by the app on any
 phone, tablet or laptop that is on the same Wi-Fi. It is a full touch/keyboard
 gamepad served by the PC itself — no internet, no account, no extra install.
 See [Browser pad](docs/WEB.md).
@@ -474,13 +486,13 @@ See [Browser pad](docs/WEB.md).
 > **LAN only.** The control protocol is unauthenticated and unencrypted by
 > design. The browser pad adds a per-run pairing key, but nothing here is meant
 > to cross the internet. Never expose UDP 9876 / TCP 9877 / TCP 9878 to the
-> internet or use the server on an untrusted network. See
+> internet or use the app on an untrusted network. See
 > [SECURITY.md](SECURITY.md) and [Limitations](docs/LIMITATIONS.md).
 
 ## Bluetooth gamepad (no PC server)
 
 The phone can also act as a normal Bluetooth HID gamepad. This path does not use
-`lemoGamePad-server`, the network protocol or USB/Wi-Fi tethering.
+the PC app, the network protocol or USB/Wi-Fi tethering.
 
 1. Open the app (Android 9+). It registers **Lemo GamePad** automatically.
 2. On the host — Windows, Linux or another Android phone — open Bluetooth
@@ -494,8 +506,8 @@ instead. This mode has no rumble, screen preview or multi-phone slots.
 
 ## Browser pad
 
-The server also hosts a small gamepad page on **TCP 9878** (control port + 2).
-Open the URL printed in the console, or scan the browser QR that the server
+The app also hosts a small gamepad page on **TCP 9878** (control port + 2).
+Open the URL printed in the panel, or scan the browser QR that the app
 draws in the console (a `lemoGamePad-web-qr-*.png` copy is also saved next to
 the server):
 
@@ -552,7 +564,7 @@ See [Browser pad](docs/WEB.md) for controls and troubleshooting.
 | [Android app guide](docs/ANDROID.md) | Install, transports, pairing, up to eight phones, player-slot selection (P1–P8), on-screen pad, themes, settings, screen preview, custom layouts with saved arrangements, reconnecting. |
 | [Browser pad](docs/WEB.md) | Use any phone or laptop browser as a gamepad over Wi-Fi — touch and keyboard, themes, layouts, player slots, latency, PC screen preview, pairing key and troubleshooting. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Symptom → fix table for the most common problems. |
-| [Command-line options](docs/COMMAND-LINE.md) | Every server flag, with defaults. |
+| [Command-line options](docs/COMMAND-LINE.md) | Every app flag, with defaults. |
 | [How it works](docs/PROTOCOL.md) | Architecture and the 29-byte wire protocol. |
 | [Building](docs/BUILDING.md) | Repository layout, source builds, signing the APK, tests, publishing. |
 | [Releasing](docs/RELEASING.md) | Version bump, tag, release checklist, asset verification. |
@@ -572,4 +584,4 @@ licenses are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.12
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.13

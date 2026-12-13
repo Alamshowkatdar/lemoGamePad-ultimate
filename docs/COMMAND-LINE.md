@@ -2,50 +2,41 @@
 
 > Part of [lemoGamePad ultimate](../README.md).
 
-## Command-line options
+## Desktop app options
+
+`lemoGamePad-app` is the released program on Windows and Linux. It contains the
+receiver, so these flags change how the panel starts it:
 
 ```
-lemoGamePad-server.exe                     # virtual Xbox 360 pad (best compatibility)
-lemoGamePad-server.exe --pad ds4           # virtual DualShock 4 instead
-lemoGamePad-server.exe --port 9999         # different control port (app setting must match)
-lemoGamePad-server.exe --max-phones 8      # allow 1-8 phones at once (default 8)
-lemoGamePad-server.exe --no-rumble         # do not forward rumble to the phone
-lemoGamePad-server.exe --no-video          # disable the PC screen stream
-lemoGamePad-server.exe --no-qr             # do not print the pairing QR code
-lemoGamePad-server.exe --wifi-qr           # also print the active Wi-Fi join QR (contains the password)
-lemoGamePad-server.exe --no-install-deps   # hide dependency reminders (no install is automatic)
-lemoGamePad-server.exe --no-web            # disable the browser gamepad page
-lemoGamePad-server.exe --web-port 8080     # browser pad TCP port (default: control port + 2)
-lemoGamePad-server.exe --web-key mysecret  # fixed browser pairing key (overrides the saved one)
-lemoGamePad-server.exe --web-key-file lemoGamePad-web.key  # use a different saved key file
-lemoGamePad-server.exe --video-port 9990   # override the TCP stream port
-lemoGamePad-server.exe --video-fps 60      # stream frame rate, capped at 60 (default 60)
-lemoGamePad-server.exe --video-width 480   # balanced-profile width (default 480)
-lemoGamePad-server.exe --video-quality 42  # JPEG quality 20-90 (default 42)
-lemoGamePad-server.exe --list-ip           # print this PC's LAN IPs and exit
-lemoGamePad-server.exe --version            # print semver and git commit, then exit
-```
-
-On Linux use `./rust/target/release/lemoGamePad-server` with the same options
-(or the built `dist/lemoGamePad-server`).
-
-**Desktop panel.** `lemoGamePad-app.exe` and `dist/lemoGamePad-app` start the
-same server with a GUI; `pc/gui.sh` is the source-checkout helper. The panel
-accepts the common flags above
-(`--port`, `--pad`, `--max-phones`, `--no-rumble`, `--no-video`, `--no-web`,
-`--web-port`, `--web-key`, `--web-key-file`, `--no-install-deps`) as starting
-values, plus:
-
-```
-lemoGamePad-app --manual-start        # open the panel without starting the server
+lemoGamePad-app --manual-start        # open the panel without starting the receiver
 lemoGamePad-app --no-update-check     # skip the GitHub release check on launch
+lemoGamePad-app --pad ds4             # virtual DualShock 4 instead of Xbox 360
+lemoGamePad-app --port 9999           # different control port (phone setting must match)
+lemoGamePad-app --max-phones 8        # allow 1-8 phones at once (default 8)
+lemoGamePad-app --no-rumble           # do not forward rumble to the phone
+lemoGamePad-app --no-video            # disable the PC screen stream
+lemoGamePad-app --no-web              # disable the browser gamepad page
+lemoGamePad-app --web-port 8080       # browser pad TCP port (default: control port + 2)
+lemoGamePad-app --web-key mysecret    # fixed browser pairing key (overrides the saved one)
+lemoGamePad-app --web-key-file lemoGamePad-web.key  # use a different saved key file
+lemoGamePad-app --video-port 9990     # override the TCP stream port
+lemoGamePad-app --video-fps 60        # stream frame rate, capped at 60 (default 60)
+lemoGamePad-app --video-width 480     # balanced-profile width (default 480)
+lemoGamePad-app --video-quality 42    # JPEG quality 20-90 (default 42)
+lemoGamePad-app --no-install-deps     # hide dependency reminders (no install is automatic)
 ```
 
-Settings changed in the panel need **Apply & Restart**. The console receiver
-remains the choice for scripts and headless machines.
+Settings changed in the panel need **Apply & Restart**. The same values are in
+**Settings**, and **Settings → About** shows the build version and commit.
 
-**Browser pad.** Unless `--no-web` is passed, the server also hosts a gamepad
-page on TCP **control port + 2** (default `9878`). The console prints the full
+**Headless receiver.** A console-only build of the same receiver exists for
+servers and scripts, but it is not part of the release downloads; build it from
+source with `cargo build --release --manifest-path rust/Cargo.toml` and run
+`rust/target/release/lemoGamePad-server`. It accepts the flags above plus
+`--no-qr`, `--wifi-qr`, `--list-ip` and `--version`.
+
+**Browser pad.** Unless `--no-web` is passed, the app also hosts a gamepad
+page on TCP **control port + 2** (default `9878`). The panel shows the full
 URL, including the pairing key saved for reuse:
 
 ```
@@ -68,7 +59,7 @@ an explicit `--web-key` bypasses the file. Keep the key private — it is the on
 thing guarding the local page. If the file is unreadable or corrupt, the server
 warns and falls back to a random key instead of refusing to start.
 
-**Address for bookmarks and Home Screen.** The console and GUI print and QR the
+**Address for bookmarks and Home Screen.** The panel prints and QRs the
 selected LAN-IP URL, for example `http://192.168.1.20:9878/?k=AbCdEf12`. There is
 no mDNS `.local` layer now: if DHCP gives the PC a new address, copy the new
 `Web pad` URL or rescan the browser QR. The key stays the same by default;
@@ -76,17 +67,17 @@ reserve a static DHCP IP to keep the address stable too. An open browser pad
 receives a copyable **new link** card when the receiver notices the change, but
 a tab that has already lost its socket needs the URL from the panel or console.
 
-**Wi-Fi setup QR.** `--wifi-qr` adds one scannable QR for the active network so
-the phone joins the same Wi-Fi before opening a pad link. The desktop panels
-offer the same QR in their Pairing tab. It uses `nmcli` on Linux or `netsh wlan`
-on Windows and never prompts or changes connections. The payload contains the
-plaintext password, so the console does not print it and saved PNGs are
-owner-only on POSIX; enterprise networks and unreadable PSKs are skipped. Scan
-the Wi-Fi QR first, then the app/browser QR.
+**Wi-Fi setup QR.** The panel's **Pairing / QR** tab offers one scannable QR for
+the active network so the phone joins the same Wi-Fi before opening a pad link.
+The source-only console receiver can do the same with `--wifi-qr`. It uses
+`nmcli` on Linux or `netsh wlan` on Windows and never prompts or changes
+connections. The payload contains the plaintext password, so it is not printed
+to the log and saved PNGs are owner-only on POSIX; enterprise networks and
+unreadable PSKs are skipped. Scan the Wi-Fi QR first, then the app/browser QR.
 
-The console shows the PC IPs, the pairing QR, one line per connected phone
+The panel shows the PC IPs, the pairing QR, one line per connected phone
 (slot, address, packets/second, battery), the idle state and the slot limit.
-`Ctrl+C`, `Ctrl+Break` or closing the window quits and unplugs every pad.
+Closing the panel quits and unplugs every pad.
 
 **Eight phones on Windows.** XInput, the API most Windows games use for
 controllers, has a hard limit of four pads. With the default `x360` backend the

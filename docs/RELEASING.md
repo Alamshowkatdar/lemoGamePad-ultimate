@@ -19,7 +19,7 @@ built packages.
 5. Run `./tools/preflight.sh` from the repository root (see below), or run the
    full `./tools/build_release.sh` to produce the local release tree.
 
-## 2. Smoke-test both halves
+## 2. Smoke-test the app
 
 At minimum:
 
@@ -60,12 +60,12 @@ artifacts are published then.
 
 ## 4. Tag and publish
 
-Use the exact version label as the tag (`2.2.12`). The workflow strips an optional
+Use the exact version label as the tag (`2.2.13`). The workflow strips an optional
 leading `v`, but plain labels keep the APK name, documentation and update checks
 identical. Do not reuse a tag that has already been published.
 
 ```bash
-tag=2.2.12
+tag=2.2.13
 git tag -a "$tag" -m "lemoGamePad ultimate $tag"
 git push origin main --tags
 ```
@@ -76,12 +76,13 @@ workflow runs on `published` and produces:
 | Asset | Built by |
 | --- | --- |
 | `lemoGamePad-<version>.apk`, `android-manifest.json`, `android-SHA256SUMS.txt` | `android` job (signed APK) |
-| `lemoGamePad-<version>-linux-*.tar.gz`, both binaries, `install-linux.sh`, `linux-manifest.json`, `linux-SHA256SUMS.txt` | `linux` job |
-| `lemoGamePad-<version>-windows-*.zip`, both EXEs, `allow_firewall.ps1`, `windows-manifest.json`, `windows-SHA256SUMS.txt` | `windows` job |
+| `lemoGamePad-<version>-linux-*.tar.gz`, `lemoGamePad-app`, `install-linux.sh`, `linux-manifest.json`, `linux-SHA256SUMS.txt` | `linux` job |
+| `lemoGamePad-<version>-windows-*.zip`, `lemoGamePad-app.exe`, `allow_firewall.ps1`, `windows-manifest.json`, `windows-SHA256SUMS.txt` | `windows` job |
 | `SHA256SUMS.txt` | `checksums` job (all published assets) |
 
 Each manifest records the version, commit, target, toolchain and output names.
-Do not upload binaries to git; they belong on the release only.
+Only the desktop app and the APK are shipped; the console receiver stays a
+source build. Do not upload binaries to git; they belong on the release only.
 
 ## 5. Verify the release
 

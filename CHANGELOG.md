@@ -2,6 +2,22 @@
 
 Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
+## 2.2.13
+
+- **One download per platform.** Releases now publish the desktop app and the
+  Android APK only. The console receiver is no longer attached as a separate
+  file or bundled inside the Linux tar and Windows zip, so there is nothing to
+  choose between.
+- **Everything is in the app.** `lemoGamePad-app` embeds the receiver, the
+  firewall helper and the signed ViGEmBus 1.22.0 installer. **Install
+  dependencies** works offline after one UAC/admin approval, and no separate
+  download is needed on Windows.
+- **Clearer documentation.** Windows now lists one EXE, Linux one app plus the
+  installer, and Android one APK. The headless console receiver is documented as
+  a source build for scripts and servers, not as a release download.
+- **No runtime change.** The plain HTTP/WS pad on `9878`, the 29-byte INPUT
+  packet, QR flows, slot selection and updater behaviour are unchanged.
+
 ## 2.2.12
 
 - **Fixed the Windows release job.** The runner uses PowerShell, so the pinned

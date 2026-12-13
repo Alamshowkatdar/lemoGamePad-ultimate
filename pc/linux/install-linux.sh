@@ -535,8 +535,8 @@ if [ "$DO_SHORTCUT" -eq 1 ]; then
     APP_DIR="$TARGET_HOME/.local/share/applications"
 
     if [ -z "$START_CMD" ]; then
-        echo "  No receiver found next to this script; skipping the launcher."
-        echo "  Put lemoGamePad-app or lemoGamePad-server in the same folder and rerun."
+        echo "  No app found next to this script; skipping the launcher."
+        echo "  Put lemoGamePad-app in the same folder and rerun."
     elif [ "$DRY_RUN" -eq 1 ]; then
         echo "  [dry-run] ln -s $START_CMD $BIN_DIR/lemogamepad"
         echo "  [dry-run] write $APP_DIR/lemogamepad.desktop"

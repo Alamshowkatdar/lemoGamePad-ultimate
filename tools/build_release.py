@@ -6,8 +6,9 @@
     python3 tools/build_release.py --target linux --android skip --skip-tests
     python3 tools/build_release.py --check-only
 
-The script checks versions, runs the core tests, builds the native receiver and
-panel, optionally builds Android, then assembles a predictable tree:
+The script checks versions, runs the core tests, builds the native panel (the
+receiver is embedded in it), optionally builds Android, then assembles a
+predictable tree:
 
     dist/<version>/<target>/...       binaries, scripts, licenses, manifest
     dist/<version>/*.tar.gz|zip       installable packages
@@ -134,6 +135,8 @@ def run_tests(*, offline: bool) -> None:
 
 
 def build_rust(*, offline: bool) -> tuple[Path, Path]:
+    # Cargo builds both binaries: the panel is shipped, the console receiver is
+    # kept for smoke tests and source builds only and is never packaged.
     cargo = shutil.which("cargo")
     if cargo is None:
         raise RuntimeError("cargo is required for a release build")
@@ -235,9 +238,8 @@ def copy_into(paths: list[tuple[Path, Path]]) -> list[Path]:
     return copied
 
 
-def assemble_linux(target_dir: Path, receiver: Path, panel: Path, version_label: str) -> list[Path]:
+def assemble_linux(target_dir: Path, panel: Path, version_label: str) -> list[Path]:
     files = copy_into([
-        (receiver, target_dir / receiver.name),
         (panel, target_dir / panel.name),
         (ROOT / "pc/linux/install-linux.sh", target_dir / "install-linux.sh"),
         (ROOT / "pc/linux/install-uinput.sh", target_dir / "install-uinput.sh"),
@@ -247,7 +249,7 @@ def assemble_linux(target_dir: Path, receiver: Path, panel: Path, version_label:
         (ROOT / "LICENSE", target_dir / "LICENSE"),
         (ROOT / "THIRD_PARTY_LICENSES.md", target_dir / "THIRD_PARTY_LICENSES.md"),
     ])
-    for name in ("install-linux.sh", "install-uinput.sh", "lemoGamePad-server", "lemoGamePad-app"):
+    for name in ("install-linux.sh", "install-uinput.sh", "lemoGamePad-app"):
         candidate = target_dir / name
         if candidate.is_file():
             candidate.chmod(0o755)
@@ -256,9 +258,8 @@ def assemble_linux(target_dir: Path, receiver: Path, panel: Path, version_label:
     return files
 
 
-def assemble_windows(target_dir: Path, receiver: Path, panel: Path, version_label: str) -> list[Path]:
+def assemble_windows(target_dir: Path, panel: Path, version_label: str) -> list[Path]:
     files = copy_into([
-        (receiver, target_dir / receiver.name),
         (panel, target_dir / panel.name),
         (ROOT / "pc/allow_firewall.ps1", target_dir / "allow_firewall.ps1"),
         (ROOT / "pc/clean_pads.ps1", target_dir / "clean_pads.ps1"),
@@ -332,7 +333,7 @@ def main() -> int:
             assert receiver and panel
             target_dir = release_dir / "linux"
             target_dir.mkdir(parents=True, exist_ok=True)
-            assemble_linux(target_dir, receiver, panel, label)
+            assemble_linux(target_dir, panel, label)
             package = release_dir / f"lemoGamePad-{label}-linux-{arch()}.tar.gz"
             make_tar(target_dir, package, f"lemoGamePad-{label}-linux-{arch()}")
             print(f"  package ready: {package}")
@@ -342,7 +343,7 @@ def main() -> int:
             assert receiver and panel
             target_dir = release_dir / "windows"
             target_dir.mkdir(parents=True, exist_ok=True)
-            assemble_windows(target_dir, receiver, panel, label)
+            assemble_windows(target_dir, panel, label)
             package = release_dir / f"lemoGamePad-{label}-windows-{arch()}.zip"
             make_zip(target_dir, package, f"lemoGamePad-{label}-windows-{arch()}")
             print(f"  package ready: {package}")

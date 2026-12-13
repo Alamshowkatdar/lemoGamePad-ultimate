@@ -25,7 +25,7 @@ pc/
     index.html              browser pad markup
     style.css               responsive pad styling
     app.js                  touch/keyboard input, WebSocket client, rumble
-    sw.js                   legacy browser asset (no offline shell in plain 2.2.12 build)
+    sw.js                   legacy browser asset (no offline shell in plain 2.2.13 build)
     manifest.webmanifest    standalone Home Screen metadata and icon
     favicon.svg             page icon
     icon.png                standalone Home Screen touch icon
@@ -35,7 +35,7 @@ rust/
   src/server.rs             UDP receiver, slots, swaps, party lock, status
   src/pad/                  native ViGEmBus and uinput backends
   src/video.rs              PC screen stream
-  src/tls_stream.rs         legacy TLS adapter source (not used by plain 2.2.12 browser pad)
+  src/tls_stream.rs         legacy TLS adapter source (not used by plain 2.2.13 browser pad)
   src/web.rs                browser pad HTTP + WebSocket server
 pc/
   build_rust.sh             copies both Cargo binaries into pc/dist
@@ -72,7 +72,7 @@ android/
     Protocol.kt             wire format constants + shared state
   keystore/                 your local signing key (git-ignored, never pushed)
 docs/
-  REVIEW.md                 what changed in 1.3.6-2.2.12 and why (bug list + notes)
+  REVIEW.md                 what changed in 1.3.6-2.2.13 and why (bug list + notes)
   INSTALL-WINDOWS.md        Windows install and manual setup
   INSTALL-LINUX.md          Linux release binary, source setup, capture notes
   ANDROID.md                app install, transports, pairing, usage, settings
@@ -94,7 +94,7 @@ tools/
   check_versions.py         verifies every user-facing version label
   check_release_tag.py      rejects reused/backwards semver tags
   smoke_test.py             launches the built receiver on random ports
-  make_web_cert.sh          legacy certificate helper (not used by plain 2.2.12 browser pad)
+  make_web_cert.sh          legacy certificate helper (not used by plain 2.2.13 browser pad)
   preflight.sh              offline check-only build plus Android debug check
 rust-toolchain.toml         stable Rust channel used by local and CI builds
 publish.ps1                 commit + push every change to this repository
@@ -120,10 +120,13 @@ Android build (signed when a keystore is present, otherwise debug), a binary
 smoke test and then assembles:
 
 ```
-dist/2.2.12/<target>/      binaries, scripts, licenses, manifest.json, SHA256SUMS.txt
-dist/2.2.12/*.tar.gz|zip   installable Linux/Windows package
-dist/2.2.12/SHA256SUMS.txt every file in the release tree
+dist/2.2.13/<target>/      the app, scripts, licenses, manifest.json, SHA256SUMS.txt
+dist/2.2.13/*.tar.gz|zip   installable Linux/Windows package
+dist/2.2.13/SHA256SUMS.txt every file in the release tree
 ```
+
+Only `lemoGamePad-app` is packaged. `lemoGamePad-server` is still compiled and
+smoke-tested, but it is a source-only console tool and is not a release asset.
 
 Local and CI builds use the stable Rust channel from `rust-toolchain.toml`; CI
 installs the exact compiler recorded below and runs `cargo fmt --all --check`.
@@ -133,17 +136,17 @@ either binary and the panel's **Settings → About** line print the same semver
 and git commit. Nothing is committed, tagged, uploaded or installed by the
 build script.
 
-### PC receiver and desktop panel (both Rust)
+### PC desktop app (Rust; the receiver is inside it)
 
 ```powershell
 cd pc
 powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
 ```
 
-The script builds both binaries with Cargo and copies `dist/lemoGamePad-server.exe`
-and `dist/lemoGamePad-app.exe` into `release\`. Use
-`rust\target\release\lemoGamePad-server.exe` directly when you only need the
-console receiver. The panel finds the receiver binary next to itself.
+The script builds both Cargo binaries and copies `dist/lemoGamePad-server.exe`
+and `dist/lemoGamePad-app.exe` into `release\`. Only `lemoGamePad-app.exe` is
+published; `lemoGamePad-server.exe` is a console-only tool for scripts and
+headless machines. The panel does not need a separate receiver file.
 
 On Linux:
 
@@ -151,8 +154,9 @@ On Linux:
 ./pc/build_linux.sh
 ```
 
-It produces `dist/lemoGamePad-server` and `dist/lemoGamePad-app`. The receiver
-needs the one-time `pc/linux/install-linux.sh` setup at runtime. The panel needs
+It produces `dist/lemoGamePad-server` and `dist/lemoGamePad-app`; releases ship
+the app only. The receiver needs the one-time `pc/linux/install-linux.sh` setup at
+runtime. The panel needs
 X11 client libraries at runtime; `install-linux.sh` installs them and builds both
 binaries from a source checkout. Cargo embeds the browser pad assets, so no
 `--add-data` step is needed. The old Python files remain in the repository only

@@ -29,13 +29,13 @@ and use that link while the PC is on.
 
 ## Open it
 
-1. Start `lemoGamePad-server`, or `lemoGamePad-app` if you use the desktop panel.
-2. Look for the **Web pad** line in the console:
+1. Start `lemoGamePad-app`; the receiver is inside the app.
+2. Look for the **Web pad** line in the panel:
    ```
    Web pad      : http://192.168.1.20:9878/?k=AbCdEf12
    ```
-3. Open that URL on the device. Typing the URL works, and the server also draws
-   a **scannable browser QR** right in the console: point any phone camera at it
+3. Open that URL on the device. Typing the URL works, and the app also draws
+   a **scannable browser QR** in the **Pairing / QR** tab: point any phone camera at it
    and the page opens. A `lemoGamePad-web-qr-<ip>.png` copy is saved next to the
    server for printing or sharing.
 
@@ -112,20 +112,20 @@ pad link.
 
 ### Wi-Fi setup QR
 
-A phone must join the PC's Wi-Fi before either pad QR can work. The console
-receiver accepts `--wifi-qr` to print one extra QR for the active network; the
-The native Rust desktop panel offers **Wi-Fi setup** / **Save Wi-Fi QR** in the
-Pairing tab. Detection reads the current SSID and saved password with `nmcli`
+A phone must join the PC's Wi-Fi before either pad QR can work. The native Rust
+desktop panel offers **Wi-Fi setup** / **Save Wi-Fi QR** in the **Pairing / QR**
+tab. Detection reads the current SSID and saved password with `nmcli`
 on Linux or `netsh wlan` on Windows, without changing connections or prompting.
 Reading a saved PSK can require local admin/polkit approval; if it is not
-available the UI says so instead of guessing.
+available the UI says so instead of guessing. A source-build console receiver
+can do the same with `--wifi-qr`.
 
 Scan the Wi-Fi QR first and approve the phone's join prompt, then scan the app
 or browser QR. A single QR cannot reliably join Wi-Fi *and* open a URL on stock
 phone cameras. The Wi-Fi QR payload follows ZXing's
 `WIFI:T:WPA;S=...;P=...;;` format (or `T:nopass` for an open network), with
 `\`, `;`, `,`, `:` and `"` escaped. **It contains the plaintext password**: the
-console never echoes it, saved PNGs are owner-only on POSIX, and the GUI hides
+app never prints it to the log, saved PNGs are owner-only on POSIX, and the GUI hides
 it from the link field and clipboard. Enterprise Wi-Fi has no shareable key and
 is skipped. Treat the saved image like a password.
 
@@ -282,7 +282,7 @@ it also silences the iOS sound-cue fallback.
 
 The first run on Windows adds an inbound firewall rule for the browser pad port,
 the same way it does for the phone ports. If the rule is missing, the page will
-not load; the console prints the exact `netsh` command to fix it. On Linux,
+not load; the panel log shows the exact `netsh` command to fix it. On Linux,
 `install-linux.sh` opens TCP `9878` when `ufw` or `firewalld` is active.
 
 ## Security
@@ -302,8 +302,8 @@ not load; the console prints the exact `netsh` command to fix it. On Linux,
 - The server binds the normal LAN interfaces, like the phone protocol. **Do not
   port-forward TCP 9878** (or UDP 9876 / TCP 9877) on your router.
   This is a LAN feature, not an internet service.
-- The key is printed in the console, stored in the QR PNG and saved with
-  owner-only permissions in `~/lemoGamePad-web.key`. Treat it like a password;
+- The key is part of the `Web pad` URL shown in the panel, stored in the QR PNG
+  and saved with owner-only permissions in `~/lemoGamePad-web.key`. Treat it like a password;
   delete that file (or pass a new `--web-key`) to rotate it.
 
 See [SECURITY.md](../SECURITY.md) for the full threat model.
@@ -312,8 +312,8 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 
 | Symptom | Fix |
 | --- | --- |
-| Page does not load | Check the URL's IP and port, confirm the device is on the same Wi-Fi, and allow TCP 9878 through the firewall. If the link stopped working after the PC joined a different network, the IP changed: the console prints `Network changed` with the new `Web pad` URL (and rewrites the QR images) within about ten seconds, so use that one or rescan the code. |
-| Home Screen pad stopped after the PC moved networks | The saved URL still has the old IP. Scan the current web QR from the Pairing tab (or copy the `Web pad` URL printed in the console) and add that URL to Home Screen again. The key is stable by default; reserving a static DHCP IP keeps the address stable too. An open pad shows a **COPY NEW LINK** card when the server notices the move. |
+| Page does not load | Check the URL's IP and port, confirm the device is on the same Wi-Fi, and allow TCP 9878 through the firewall. If the link stopped working after the PC joined a different network, the IP changed: the panel log shows `Network changed` with the new `Web pad` URL (and rewrites the QR images) within about ten seconds, so use that one or rescan the code. |
+| Home Screen pad stopped after the PC moved networks | The saved URL still has the old IP. Scan the current web QR from the Pairing tab (or copy the `Web pad` URL shown in the panel) and add that URL to Home Screen again. The key is stable by default; reserving a static DHCP IP keeps the address stable too. An open pad shows a **COPY NEW LINK** card when the server notices the move. |
 | `Pairing link is not valid` | The saved key file was removed/changed, an explicit `--web-key` changed, or the `?k=` part was dropped. Copy the current URL or rescan the web QR. |
 | Page loads but the dot stays red | The WebSocket is blocked. Some guest / AP-isolation Wi-Fi networks block device-to-device traffic; use a normal network or USB tethering. |
 | No controller appears | All `--max-phones` slots are busy. Disconnect an idle phone or raise the limit (maximum eight). |
@@ -326,11 +326,11 @@ See [SECURITY.md](../SECURITY.md) for the full threat model.
 | Pad stays CONNECTING after the iPhone wakes | It reconnects on wake and when Wi-Fi returns; otherwise tap **RECONNECT**, or disable Auto-Lock while playing. |
 | iPhone opens the pad in Safari instead of full screen | iOS Safari has no Fullscreen API. Add the page to the Home Screen; it then opens as a standalone pad. |
 | No gyro aim on iPhone | Gyro is Android-app-only. iOS sensor access needs a secure context, but the browser pad never requests motion permission. |
-| Home Screen icon will not open while the PC is off | This plain HTTP build has no Service Worker/offline Home Screen launch. The Home Screen link works while the PC is on; offline launch requires HTTPS and is not available in 2.2.12. |
+| Home Screen icon will not open while the PC is off | This plain HTTP build has no Service Worker/offline Home Screen launch. The Home Screen link works while the PC is on; offline launch requires HTTPS and is not available in 2.2.13. |
 | Preview or dragging misbehaves on an old iPhone | iOS 13+ is the supported floor. Older versions get a basic touch pad, but Pointer Events for preview dragging and iOS 13+ layout behaviour are not available. |
 | Preview says `SCREEN OFF` | The server's screen stream is disabled (`--no-video`), still starting, or unavailable on this platform. The rest of the pad keeps working. |
 | Preview keeps retrying | Only a few viewers can share the stream; close other phones/tabs or restart the screen stream. |
-| "waiting for controller..." in the console | The page connected but has not sent input yet; touch the pad or press a key. |
+| "waiting for controller..." in the panel log | The page connected but has not sent input yet; touch the pad or press a key. |
 
 ## Not in the browser
 
