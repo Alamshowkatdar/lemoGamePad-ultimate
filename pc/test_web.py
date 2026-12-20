@@ -320,8 +320,8 @@ def test_page_and_key(server, port):
     assert status == 200 and "WebSocket" in script, status
     assert "createImageBitmap" in script and "lmgb.layouts" in script
     # The browser pad must advertise the same release as the app and server.
-    assert 'const VERSION = "2.2.13";' in script
-    assert body.count(">v2.2.13</span>") == 2
+    assert 'const VERSION = "2.2.14";' in script
+    assert body.count(">v2.2.14</span>") == 2
     # The animated-button feature ships with every palette and the toggle.
     assert "const MOTIONS" in script and "function drawPressFx" in script
     assert 'id: "amoled"' in script and "pitchBlack" in script
@@ -915,7 +915,7 @@ def test_web_key_file():
 
 
 def test_plain_only():
-    """2.2.13 has one plain HTTP/WebSocket pad and no TLS or Android port."""
+    """2.2.14 has one plain HTTP/WebSocket pad and no TLS or Android port."""
     assert not hasattr(web_ui, "build_tls_context")
     server = srv.Server(
         free_port(),

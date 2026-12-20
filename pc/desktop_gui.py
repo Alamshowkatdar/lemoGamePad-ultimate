@@ -30,7 +30,7 @@ from typing import Any, Optional
 
 
 MAX_PHONES = 8
-APP_VERSION = "2.2.13"
+APP_VERSION = "2.2.14"
 REPO_OWNER = "Alamshowkatdar"
 REPO_NAME = "lemoGamePad-ultimate"
 RELEASES_API = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest"

@@ -94,6 +94,15 @@ class MainActivity : Activity() {
     private var pendingConnectAddress: String? = null
     /** True only while the permission prompt opened by SELECT HOST is on screen. */
     private var hostPermissionPending = false
+
+    // Zero-tap Wi-Fi/USB joining: when the link is idle, discovery runs again
+    // with backoff and adopts whichever receiver answers, not just the last IP.
+    private var autoConnectAny = false
+    private var autoConnectSuspended = false
+    private var autoScanInFlight = false
+    private var autoScanGeneration = 0
+    private var autoScanBackoffMs = AUTO_SCAN_GAP_MS
+    private var nextAutoScanAt = 0L
     @Volatile private var btStatus = "Bluetooth gamepad is off — tap SELECT HOST to connect"
 
     private val handler = Handler(Looper.getMainLooper())
@@ -141,6 +150,7 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             refreshStatus()
+            maybeAutoConnect()
             // A startup card or dialog can close without another onResume, so
             // release a queued update notice as soon as the UI is clear.
             flushPendingUpdate()
@@ -182,6 +192,7 @@ class MainActivity : Activity() {
         prefs = getSharedPreferences(PrefsKeys.FILE, MODE_PRIVATE)
         // Repair invalid or outdated values before any screen reads them.
         SettingsGuard.normalize(prefs)
+        autoConnectAny = SettingsGuard.bool(prefs, PrefsKeys.AUTO_CONNECT_ANY, false)
         // One Gamepad layout owns the live arrangement and all saved presets.
         layouts = LayoutStore(prefs)
         if (layouts.activeName() == null) layouts.clearActive()
@@ -315,6 +326,8 @@ class MainActivity : Activity() {
             continueStartupOverlays()
         }
         enterImmersive()
+        autoConnectAny = SettingsGuard.bool(prefs, PrefsKeys.AUTO_CONNECT_ANY, false)
+        nextAutoScanAt = SystemClock.uptimeMillis() + 1_000L
         link.host = SettingsGuard.string(prefs, PrefsKeys.HOST, "").takeIf { it.isNotBlank() }
         link.start()
         registerBattery()
@@ -355,6 +368,10 @@ class MainActivity : Activity() {
         view.resetInputs()
         view.stopMotion()
         link.stop()
+        // A discovery callback from before the pause must not retarget a link
+        // that is now stopped. The next resume starts a fresh generation.
+        autoScanGeneration++
+        autoScanInFlight = false
         // Release every button on the selected host before parking the ticker.
         // The profile stays registered only because the user started it; a new
         // app launch starts with it off and does not connect by itself.
@@ -438,6 +455,9 @@ class MainActivity : Activity() {
         val port = data.getIntExtra(ScanActivity.EXTRA_PORT, Proto.PORT).coerceIn(1, 65535)
         val name = data.getStringExtra(ScanActivity.EXTRA_NAME) ?: ""
 
+        autoConnectSuspended = false
+        autoScanBackoffMs = AUTO_SCAN_GAP_MS
+        nextAutoScanAt = SystemClock.uptimeMillis() + 8_000L
         prefs.edit()
             .putString(PrefsKeys.HOST, host)
             .putInt(PrefsKeys.PORT, port)
@@ -473,6 +493,67 @@ class MainActivity : Activity() {
         settingsPanel?.onBluetoothPermissionResult(granted)
     }
 
+    // ------------------------------------------------------------ auto-connect
+    /** True when the link has no live receiver, including a stale saved IP. */
+    private fun linkNeedsAutoConnect(now: Long): Boolean {
+        if (link.connected) return false
+        if (link.host == null) return true
+        val pong = link.lastPongAt
+        return pong == 0L || now - pong > 3_000L
+    }
+
+    /**
+     * Keeps joining whichever receiver answers discovery while the app is open.
+     * Discovery already reports an arbitrary OFFER's IP/name/transport, so a
+     * new PC works without the saved-address step. A cooldown and backoff keep
+     * the /24 sweep from running continuously on a quiet network.
+     */
+    private fun maybeAutoConnect() {
+        if (!resumed || !autoConnectAny || autoConnectSuspended || autoScanInFlight) return
+        if (settingsPanel?.isScanning == true) return
+        val now = SystemClock.uptimeMillis()
+        if (now < nextAutoScanAt || !linkNeedsAutoConnect(now)) return
+
+        val generation = ++autoScanGeneration
+        autoScanInFlight = true
+        // Provisional guard in case the callback is lost; the result resets it.
+        nextAutoScanAt = now + AUTO_DISCOVER_MS + AUTO_SCAN_GAP_MS
+        link.discover(AUTO_DISCOVER_MS) { ip, name ->
+            runOnUiThread {
+                if (generation != autoScanGeneration) return@runOnUiThread
+                autoScanInFlight = false
+                val at = SystemClock.uptimeMillis()
+                if (!resumed || !autoConnectAny || autoConnectSuspended) return@runOnUiThread
+
+                if (ip.isNullOrBlank()) {
+                    autoScanBackoffMs = (autoScanBackoffMs * 2L).coerceAtMost(AUTO_BACKOFF_MAX_MS)
+                    nextAutoScanAt = at + autoScanBackoffMs
+                    return@runOnUiThread
+                }
+
+                autoScanBackoffMs = AUTO_SCAN_GAP_MS
+                nextAutoScanAt = at + 8_000L
+                val target = ip!!
+                val server = name ?: ""
+                val found = link.lastScanTransport
+                if (found != null && found != link.transport) {
+                    link.transport = found
+                    prefs.edit()
+                        .putString(PrefsKeys.TRANSPORT, found.name.lowercase())
+                        .apply()
+                }
+                link.serverName = server
+                prefs.edit().putString(PrefsKeys.HOST, target).apply()
+                link.retarget(target, link.port)
+                attachScreenStream()
+                settingsPanel?.onAutoTarget(target, server, found)
+                val label = server.ifBlank { target }
+                val via = if (link.transport == Transport.AUTO) "" else " via ${link.transport.label}"
+                toast("Found $label$via · auto-connecting")
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ status
     private fun refreshStatus() {
         link.refreshConnectionState()
@@ -482,6 +563,8 @@ class MainActivity : Activity() {
                 val name = phoneGamepad.connectedName?.uppercase() ?: "HOST"
                 view.setStatus("BLUETOOTH GAMEPAD  ·  $name", GamepadView.STATUS_OK)
             }
+            host == null && autoConnectAny && !autoConnectSuspended ->
+                view.setStatus("SEARCHING FOR RECEIVER", GamepadView.STATUS_WARN)
             host == null -> view.setStatus("TAP TO CONNECT", GamepadView.STATUS_IDLE)
             link.connected -> {
                 val name = link.serverName.ifBlank { host }
@@ -507,7 +590,12 @@ class MainActivity : Activity() {
             else -> {
                 val kind = link.transport
                 val linkName = if (kind == Transport.AUTO) "" else "  ·  ${kind.label}"
-                view.setStatus("CONNECTING$linkName  ·  $host", GamepadView.STATUS_WARN)
+                val text = if (autoConnectAny && !autoConnectSuspended) {
+                    "SEARCHING FOR RECEIVER$linkName"
+                } else {
+                    "CONNECTING$linkName  ·  $host"
+                }
+                view.setStatus(text, GamepadView.STATUS_WARN)
             }
         }
         screenView?.accent = view.theme.accent
@@ -1949,6 +2037,34 @@ class MainActivity : Activity() {
             view,
             prefs,
             object : SettingsPanel.Callbacks {
+                override fun onAutoConnectChanged(enabled: Boolean) {
+                    autoConnectAny = enabled
+                    prefs.edit().putBoolean(PrefsKeys.AUTO_CONNECT_ANY, enabled).apply()
+                    autoConnectSuspended = false
+                    // Ignore a discovery already in flight when the toggle
+                    // changes, so it cannot adopt a target after the change.
+                    autoScanGeneration++
+                    autoScanInFlight = false
+                    autoScanBackoffMs = AUTO_SCAN_GAP_MS
+                    nextAutoScanAt = SystemClock.uptimeMillis() + 500L
+                }
+
+                override fun onUserConnectRequested() {
+                    autoConnectSuspended = false
+                    // A manual CONNECT/SCAN wins over any auto probe still
+                    // running; its late reply must not replace the choice.
+                    autoScanGeneration++
+                    autoScanInFlight = false
+                    autoScanBackoffMs = AUTO_SCAN_GAP_MS
+                    nextAutoScanAt = SystemClock.uptimeMillis() + 8_000L
+                }
+
+                override fun onUserDisconnected() {
+                    autoConnectSuspended = true
+                    autoScanGeneration++
+                    autoScanInFlight = false
+                }
+
                 override fun onScanQr() {
                     settingsPanel?.dismiss()
                     startActivityForResult(
@@ -2684,6 +2800,12 @@ class MainActivity : Activity() {
         // quietly without a toast storm.
         private const val ADAPTIVE_SAMPLE_MS = 2_000L
         private const val ADAPTIVE_NOTICE_MS = 60_000L
+
+        // Auto-connect discovery: short probe, then a gap; quiet networks
+        // back off to a slower scan instead of sweeping every few seconds.
+        private const val AUTO_DISCOVER_MS = 2_500
+        private const val AUTO_SCAN_GAP_MS = 4_000L
+        private const val AUTO_BACKOFF_MAX_MS = 60_000L
 
     }
 }

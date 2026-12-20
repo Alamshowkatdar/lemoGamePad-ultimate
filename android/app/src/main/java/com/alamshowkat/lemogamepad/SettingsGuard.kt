@@ -74,6 +74,7 @@ internal object SettingsGuard {
     }
 
     private val BOOLEANS = listOf(
+        PrefsKeys.AUTO_CONNECT_ANY,
         PrefsKeys.HAPTICS,
         PrefsKeys.GAME_RUMBLE,
         PrefsKeys.MOTION,

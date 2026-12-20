@@ -37,7 +37,7 @@ private val CARD_HELP: Map<String, Pair<String, String>> = mapOf(
     "status" to ("CONNECTION STATUS" to
         "The pill on the pad opens this panel. CONNECTED means the PC is answering pings; LINKING means an address is set but no reply has arrived yet. The graph and stats below show RTT, jitter, loss and video FPS. Battery saver pauses those live stats while connection state and the buttons keep working."),
     "connection" to ("CONNECTION" to
-        "Wi-Fi and USB both use the same port 9876 for input and 9877 for video; the browser pad uses TCP 9878. Transport AUTO probes all available paths. Use SCAN or the QR code to pair a PC. Connection Doctor now runs a live port check as well as showing interface state."),
+        "Wi-Fi and USB both use the same port 9876 for input and 9877 for video; the browser pad uses TCP 9878. Transport AUTO probes all available paths. Use SCAN or the QR code to pair a PC. Auto-connect to any receiver keeps searching while the app is open and joins the first PC that answers — even a new one; DISCONNECT pauses it until you connect, scan or switch it again. Trusted LAN only: discovery replies are not authenticated. Connection Doctor now runs a live port check as well as showing interface state."),
     "bluetooth" to ("BLUETOOTH GAMEPAD" to
         "This is a server-less HID gamepad for a phone or TV. You must start it and pick a host explicitly; the app never auto-connects, registers, calls, or changes audio profiles. Android may connect audio to the bonded host by itself — while connected, use HOST AUDIO SETTINGS to switch Media audio and Phone audio off for that device. The report stays the original 9 bytes."),
     "motion" to ("MOTION & AIM" to
@@ -61,6 +61,7 @@ internal object PrefsKeys {
     const val FILE = "vpad"
     const val HOST = "host"
     const val PORT = "port"
+    const val AUTO_CONNECT_ANY = "auto_connect_any"
     const val DEADZONE = "deadzone"
     const val STICK_CURVE = "stick_curve"
     const val HAPTICS = "haptics"
@@ -145,6 +146,9 @@ class SettingsPanel(
 ) {
 
     interface Callbacks {
+        fun onAutoConnectChanged(enabled: Boolean)
+        fun onUserConnectRequested()
+        fun onUserDisconnected()
         fun onScanQr()
         fun onScanLayoutQr()
         fun onEditLayout()
@@ -207,6 +211,7 @@ class SettingsPanel(
     private val slotViews = ArrayList<Pair<Int, TextView>>()
     private var lastSlotSignature = Int.MIN_VALUE
     private var batterySaver = SettingsGuard.bool(prefs, PrefsKeys.BATTERY_SAVER, false)
+    private var autoConnectAny = SettingsGuard.bool(prefs, PrefsKeys.AUTO_CONNECT_ANY, false)
     private val handler = Handler(Looper.getMainLooper())
 
     /** One open category at a time; -1 collapses them all. */
@@ -732,6 +737,22 @@ class SettingsPanel(
         actions.addView(reconnectBtn, weightParams(1f, end = px(5)))
         actions.addView(disconnectBtn, weightParams(1f))
         card.addView(actions)
+
+        card.addView(
+            toggle("Auto-connect to any receiver", autoConnectAny) { on ->
+                autoConnectAny = on
+                prefs.edit().putBoolean(PrefsKeys.AUTO_CONNECT_ANY, on).apply()
+                callbacks.onAutoConnectChanged(on)
+            },
+            topParams(px(4)),
+        )
+        card.addView(
+            hint(
+                "While the app is open, an idle link keeps scanning and joins the first receiver that answers, even a different PC. DISCONNECT pauses it until you connect, scan or switch it again. Trusted LAN only: discovery replies are not authenticated.",
+                top = px(1),
+                bottom = px(2),
+            ),
+        )
 
         val utilities = row()
         utilities.addView(
@@ -2519,6 +2540,7 @@ class SettingsPanel(
 
     // -------------------------------------------------------------- connection
     private fun connect() {
+        callbacks.onUserConnectRequested()
         if (applyFields()) {
             callbacks.toast("Connecting to ${link.host}")
         } else {
@@ -2527,6 +2549,7 @@ class SettingsPanel(
     }
 
     private fun reconnect() {
+        callbacks.onUserConnectRequested()
         if (!applyFields()) {
             scan(autoConnect = true)
             return
@@ -2537,6 +2560,7 @@ class SettingsPanel(
     }
 
     private fun disconnect() {
+        callbacks.onUserDisconnected()
         prefs.edit().putString(PrefsKeys.HOST, "").apply()
         scanFallback = null
         link.retarget(null, link.port)
@@ -2573,6 +2597,7 @@ class SettingsPanel(
 
     private fun scan(autoConnect: Boolean) {
         if (scanning) return
+        callbacks.onUserConnectRequested()
         scanning = true
         // A discover run takes up to three seconds. If the sheet closes (or a
         // later scan starts) before it returns, the callback must not write to
@@ -2656,6 +2681,23 @@ class SettingsPanel(
     }
 
     // ------------------------------------------------------------------- state
+    /** True while the panel's own discovery is running; the auto loop waits. */
+    val isScanning: Boolean get() = scanning
+
+    /** Reflects a receiver chosen by the activity's auto-connect loop. */
+    fun onAutoTarget(ip: String, name: String, foundTransport: Transport?) {
+        hostEdit.setText(ip)
+        hintLine.text = "Auto-connected to ${name.ifBlank { ip }}"
+        if (foundTransport != null && foundTransport != selectedTransport) {
+            selectedTransport = foundTransport
+            prefs.edit()
+                .putString(PrefsKeys.TRANSPORT, foundTransport.name.lowercase())
+                .apply()
+        }
+        refreshTransportChips(link.readiness())
+        refreshLink()
+    }
+
     fun refreshLink() {
         link.refreshConnectionState()
         val t = pad.selectedTheme

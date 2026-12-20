@@ -97,11 +97,28 @@ Other ways:
 - **Scan network** — probes the selected link, then every other link, then sweeps
   each `/24` host-by-host if the router drops broadcast. The line under the
   button shows the result (`all links · 2 links · 18 probes · 1 reply`).
-- **Manual entry** — type the `PC IP` shown in the server window and tap
+- **Manual entry** — type the `PC IP` shown in the desktop panel and tap
   **Connect**.
 
-The server saves a PNG copy of the QR code (`lemoGamePad-qr-<ip>.png`) in the
-folder you launched it from, in case you want to show it on another screen.
+### Auto-connect to any receiver
+
+Turn on **Auto-connect to any receiver** in the connection card if you never
+want to tap **Connect** again. When the link is idle — including after the PC
+changes IP or a different PC is started — the phone keeps running the normal
+discovery probe and joins the first receiver that answers. The status bar shows
+the connected PC; a toast names the receiver it found. Scanning backs off on a
+quiet network and stops as soon as a receiver replies.
+
+Auto-connect works while the app is open. Leaving the app stops the link, as
+before. **DISCONNECT** deliberately turns auto-connect off for this session
+until you connect, scan or switch the toggle again, so a manual stop is
+respected.
+
+Use this only on a trusted LAN. Discovery replies are not authenticated, so the
+first device that answers is the one the phone joins.
+
+The desktop app saves a PNG copy of the QR code (`lemoGamePad-qr-<ip>.png`) in
+the folder you launched it from, in case you want to show it on another screen.
 Pick AUTO or P1–P8 in the app to choose a seat.
 
 The QR payload is `vpad://connect?h=<ip>&p=<port>&n=<hostname>`; plain

@@ -12,6 +12,7 @@
 | Panel says `Firewall : NOT open` | Accept the UAC prompt, or run `allow_firewall.ps1` as Administrator. |
 | Panel says `ViGEmBus : MISSING` | Run **Settings → Install dependencies**, confirm and approve UAC; the bundled signed driver installs offline. If that fails, install [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) manually and reboot if asked. `--no-install-deps` only hides reminders. |
 | `CONNECTING · 192.168.x.x` forever | Wrong IP, firewall blocked, or the PC app is not running. Check the `PC IP` line. |
+| `SEARCHING FOR RECEIVER` | **Auto-connect to any receiver** is on and the link is idle. Keep the app open; it will join the first PC that answers. **DISCONNECT** pauses it until you connect, scan or switch the toggle again. Use it only on a trusted LAN — replies are not authenticated. |
 | Wi-Fi works for internet but not for the pad | The network isolates clients (guest Wi-Fi, "AP isolation"). Use **USB**, or move both devices to a normal network. |
 | `WI-FI found no PC — linked over USB instead` | Wi-Fi answered with nothing while the USB tether did answer. Use the link that works. |
 | Bluetooth card says "access is off" | Tap **ALLOW NEARBY DEVICES** and accept the Android 12+ **Nearby devices** prompt. |

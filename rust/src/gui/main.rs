@@ -43,7 +43,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-const APP_VERSION: &str = "2.2.13";
+const APP_VERSION: &str = "2.2.14";
 // Setup scripts and the signed ViGEmBus installer are compiled into the binary
 // so "Install dependencies" works offline with only the single EXE.
 #[cfg(target_os = "linux")]
@@ -1117,7 +1117,7 @@ impl GuiApp {
                     self.install_ok = ok;
                     self.install_status = if ok {
                         if cfg!(windows) {
-                            "Dependency setup done. Install ViGEmBus from the page that opened."
+                            "Dependency setup done. ViGEmBus and firewall rules were installed (restart if Windows asked)."
                         } else {
                             "Dependencies installed successfully."
                         }

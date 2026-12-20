@@ -13,7 +13,7 @@ by **Alam Showkat** ([@Alamshowkatdar](https://github.com/Alamshowkatdar) · [po
 
 [**Website & downloads →**](https://alamshowkatdar.github.io/lemoGamePad-ultimate/) · [Download the latest release →](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) · [Report an issue](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/issues)
 
-**App source version:** 2.2.13. Download the signed APK and the Windows/Linux desktop app from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.13** APK and desktop app together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
+**App source version:** 2.2.14. Download the signed APK and the Windows/Linux desktop app from the [latest release](https://github.com/Alamshowkatdar/lemoGamePad-ultimate/releases/latest) — use the **2.2.14** APK and desktop app together for matching version labels. The release workflow also publishes a `SHA256SUMS.txt` so you can verify your download.
 
 ---
 
@@ -83,6 +83,20 @@ changed. From a source checkout, run `pc/gui.sh` after
 `pc/linux/install-linux.sh`; add `--manual-start` to open the panel without
 starting the receiver. `pc/desktop_gui.py` is the earlier Python/Tk reference and
 is not part of the shipped binaries.
+
+### New in 2.2.14
+
+- **Zero-tap Wi‑Fi/USB joining.** Optional **Auto-connect to any receiver**
+  keeps searching while the app is open and joins the first PC that answers,
+  including a new PC or changed IP. **DISCONNECT** pauses it until you connect,
+  scan or switch it again.
+- **Visible feedback.** The pad shows `SEARCHING FOR RECEIVER` and a toast names
+  the receiver found. Only use this on a trusted LAN: discovery replies are not
+  authenticated.
+- **Honest Windows setup message.** Dependency setup now reports the bundled,
+  offline ViGEmBus/firewall install instead of pointing to a web page.
+- **No protocol change.** The plain HTTP/WS pad, Wi‑Fi setup QR, 29-byte packet
+  and manual slot selection are unchanged.
 
 ### New in 2.2.13
 
@@ -584,4 +598,4 @@ licenses are listed in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ---
 
-**lemoGamePad ultimate™ © Alam showkat** · v2.2.13
+**lemoGamePad ultimate™ © Alam showkat** · v2.2.14

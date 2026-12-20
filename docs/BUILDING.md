@@ -25,7 +25,7 @@ pc/
     index.html              browser pad markup
     style.css               responsive pad styling
     app.js                  touch/keyboard input, WebSocket client, rumble
-    sw.js                   legacy browser asset (no offline shell in plain 2.2.13 build)
+    sw.js                   legacy browser asset (no offline shell in plain 2.2.14 build)
     manifest.webmanifest    standalone Home Screen metadata and icon
     favicon.svg             page icon
     icon.png                standalone Home Screen touch icon
@@ -35,7 +35,7 @@ rust/
   src/server.rs             UDP receiver, slots, swaps, party lock, status
   src/pad/                  native ViGEmBus and uinput backends
   src/video.rs              PC screen stream
-  src/tls_stream.rs         legacy TLS adapter source (not used by plain 2.2.13 browser pad)
+  src/tls_stream.rs         legacy TLS adapter source (not used by plain 2.2.14 browser pad)
   src/web.rs                browser pad HTTP + WebSocket server
 pc/
   build_rust.sh             copies both Cargo binaries into pc/dist
@@ -72,7 +72,7 @@ android/
     Protocol.kt             wire format constants + shared state
   keystore/                 your local signing key (git-ignored, never pushed)
 docs/
-  REVIEW.md                 what changed in 1.3.6-2.2.13 and why (bug list + notes)
+  REVIEW.md                 what changed in 1.3.6-2.2.14 and why (bug list + notes)
   INSTALL-WINDOWS.md        Windows install and manual setup
   INSTALL-LINUX.md          Linux release binary, source setup, capture notes
   ANDROID.md                app install, transports, pairing, usage, settings
@@ -94,7 +94,7 @@ tools/
   check_versions.py         verifies every user-facing version label
   check_release_tag.py      rejects reused/backwards semver tags
   smoke_test.py             launches the built receiver on random ports
-  make_web_cert.sh          legacy certificate helper (not used by plain 2.2.13 browser pad)
+  make_web_cert.sh          legacy certificate helper (not used by plain 2.2.14 browser pad)
   preflight.sh              offline check-only build plus Android debug check
 rust-toolchain.toml         stable Rust channel used by local and CI builds
 publish.ps1                 commit + push every change to this repository
@@ -120,9 +120,9 @@ Android build (signed when a keystore is present, otherwise debug), a binary
 smoke test and then assembles:
 
 ```
-dist/2.2.13/<target>/      the app, scripts, licenses, manifest.json, SHA256SUMS.txt
-dist/2.2.13/*.tar.gz|zip   installable Linux/Windows package
-dist/2.2.13/SHA256SUMS.txt every file in the release tree
+dist/2.2.14/<target>/      the app, scripts, licenses, manifest.json, SHA256SUMS.txt
+dist/2.2.14/*.tar.gz|zip   installable Linux/Windows package
+dist/2.2.14/SHA256SUMS.txt every file in the release tree
 ```
 
 Only `lemoGamePad-app` is packaged. `lemoGamePad-server` is still compiled and

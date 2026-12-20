@@ -2,6 +2,24 @@
 
 Newest first. The reasoning behind each release is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
+## 2.2.14
+
+- **Zero-tap Wi‑Fi/USB joining.** An opt-in **Auto-connect to any receiver**
+  toggle keeps discovery running while the app is open when the link is idle,
+  and joins the first receiver that answers — including a different PC or a
+  changed IP. **DISCONNECT** pauses it until you connect, scan or switch the
+  toggle again.
+- **Clear connection feedback.** The pad shows `SEARCHING FOR RECEIVER` and a
+  toast names the receiver found. Discovery backs off on quiet networks and
+  waits for manual actions instead of racing them.
+- **Trusted LAN only.** Discovery replies are not authenticated, so the first
+  device that answers is the one the phone joins; this is documented in the
+  connection card and Android guide.
+- **Accurate Windows setup message.** Dependency setup now reports the bundled
+  offline ViGEmBus/firewall install instead of saying a page was opened.
+- **No protocol or release-layout change.** The plain HTTP/WS pad, 29-byte INPUT
+  packet, QR flows, manual slot selection and app-only assets are unchanged.
+
 ## 2.2.13
 
 - **One download per platform.** Releases now publish the desktop app and the
